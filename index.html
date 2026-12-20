@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>我们的回忆</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700;900&family=Ma+Shan+Zheng&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="fx-back" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
+
+<a class="brand" href="#home"><span class="brand-mark"></span><span id="brand-title">我们的回忆</span></a>
+<span class="status" id="status"><i></i><span>连接云端中…</span></span>
+<div id="banner" class="banner" hidden></div>
+
+<main>
+  <section id="v-home" class="view"></section>
+  <section id="v-album" class="view"></section>
+  <section id="v-quiz" class="view"></section>
+  <section id="v-recap" class="view"></section>
+  <section id="v-ledger" class="view"></section>
+  <section id="v-corner" class="view"></section>
+</main>
+
+<nav class="dock" id="nav" aria-label="导航">
+  <a href="#home" data-v="home"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v9.5h13V10"/><path d="M10 19.5v-5h4v5"/></svg><span>首页</span></a>
+  <a href="#album" data-v="album"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 5-4.5 3.5 3L16 12l4 4.5"/></svg><span>相册</span></a>
+  <a href="#quiz" data-v="quiz"><svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-6l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.3 2c-.7.4-1.1.8-1.1 1.6"/><path d="M12 14.9h.01"/></svg><span>问答</span></a>
+  <a href="#recap" data-v="recap"><svg viewBox="0 0 24 24"><path d="m12 3.5 2.5 5.3 5.8.8-4.2 4.1 1 5.8L12 16.7l-5.1 2.8 1-5.8-4.2-4.1 5.8-.8Z"/></svg><span>Recap</span></a>
+  <a href="#ledger" data-v="ledger"><svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12.5" rx="2.5"/><path d="M3.5 10h17"/><circle cx="16" cy="14.3" r="1.3"/></svg><span>记账</span></a>
+  <a href="#corner" data-v="corner"><svg viewBox="0 0 24 24"><path d="M5 4h14v11l-5 5H5Z"/><path d="M14 20v-5h5"/><path d="M8.5 9h7M8.5 12.5h4"/></svg><span>小角落</span></a>
+  <i class="sep"></i>
+  <button type="button" id="theme-btn" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.4 0 2-.9 2-1.8 0-1.3-1-1.5-1-2.7 0-1 .8-1.7 1.9-1.7H17a3.5 3.5 0 0 0 3.5-3.5C20.5 6.6 16.8 3.5 12 3.5Z"/><circle cx="7.8" cy="11" r="1"/><circle cx="10.5" cy="7.4" r="1"/><circle cx="15" cy="7.8" r="1"/></svg><span>主题</span></button>
+</nav>
+
+<div class="tpanel" id="themePanel" hidden>
+  <div class="tp-h">换个氛围</div>
+  <div class="tp-grid" id="tp-grid"></div>
+  <label class="tp-row"><input type="checkbox" id="tp-fx"> 动画特效（雪花、烟花、灯笼…）</label>
+  <label class="tp-row"><input type="checkbox" id="tp-snd"> 音效（答题和点击的小声音）</label>
+  <div class="tp-note" id="tp-note"></div>
+</div>
+
+<!-- 照片查看 / 编辑 -->
+<dialog id="lb">
+  <div class="lb-body">
+    <div class="lb-img">
+      <img id="lb-img" alt="">
+      <button class="lb-nav l" id="lb-prev" aria-label="上一张">‹</button>
+      <button class="lb-nav r" id="lb-next" aria-label="下一张">›</button>
+    </div>
+    <div class="lb-meta">
+      <div class="muted" id="lb-count"></div>
+      <label>说明<textarea id="lb-caption" rows="3" maxlength="300" placeholder="这张照片的故事…"></textarea></label>
+      <label>地点<input id="lb-place" maxlength="60"></label>
+      <label>日期<input id="lb-date" type="date"></label>
+      <div class="dlg-actions">
+        <button class="btn danger small" id="lb-del">删除</button>
+        <span class="grow"></span>
+        <button class="btn small" id="lb-close">关闭</button>
+        <button class="btn primary small" id="lb-save">保存</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<!-- 回忆条目 -->
+<dialog id="itemDlg"><div class="dlg">
+  <h3 id="it-h">添加一条回忆</h3>
+  <label>分类<select id="it-cat"></select></label>
+  <label id="it-newcat-wrap" hidden>新分类（section）名称<input id="it-newcat" maxlength="12" placeholder="例如：玩的游戏"></label>
+  <label>名称<input id="it-title" maxlength="60" placeholder="地点 / 菜 / 歌 / 剧的名字"></label>
+  <label>备注<textarea id="it-note" rows="3" maxlength="400" placeholder="当时的小细节，想记住的话"></textarea></label>
+  <div class="row2">
+    <label>日期<input id="it-date" type="date"></label>
+    <label>评分<select id="it-rating"><option value="0">不评分</option><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select></label>
+  </div>
+  <div class="dlg-actions">
+    <button class="btn danger small" id="it-del" hidden>删除</button>
+    <span class="grow"></span>
+    <button class="btn" id="it-cancel">取消</button>
+    <button class="btn primary" id="it-save">保存</button>
+  </div>
+</div></dialog>
+
+<!-- 题目 -->
+<dialog id="quizDlg"><div class="dlg" style="max-height:90vh;overflow:auto">
+  <h3 id="q-h">添加题目</h3>
+  <div class="seg">
+    <label><input type="radio" name="qtype" id="q-type-mc" value="mc" checked>四选一（有倒计时）</label>
+    <label><input type="radio" name="qtype" id="q-type-num" value="num">猜数字（滑块）</label>
+  </div>
+  <label>题目<textarea id="q-text" rows="2" maxlength="200" placeholder="例如：今年我们一共看了几次烟花？"></textarea></label>
+  <div id="q-mc">
+    <div style="display:grid;gap:8px">
+      <div class="mc-opt"><input type="radio" name="qcorrect" id="q-c0" value="0" checked aria-label="设为正确答案"><input id="q-o0" maxlength="40" placeholder="选项 A"></div>
+      <div class="mc-opt"><input type="radio" name="qcorrect" id="q-c1" value="1" aria-label="设为正确答案"><input id="q-o1" maxlength="40" placeholder="选项 B"></div>
+      <div class="mc-opt"><input type="radio" name="qcorrect" id="q-c2" value="2" aria-label="设为正确答案"><input id="q-o2" maxlength="40" placeholder="选项 C"></div>
+      <div class="mc-opt"><input type="radio" name="qcorrect" id="q-c3" value="3" aria-label="设为正确答案"><input id="q-o3" maxlength="40" placeholder="选项 D"></div>
+    </div>
+    <div class="muted" style="font-size:12px;margin-top:6px">左边的圆点选中的是正确答案。</div>
+  </div>
+  <div id="q-num" class="row2" hidden style="grid-template-columns:1fr 1fr 1fr">
+    <label>最小值<input id="q-min" type="number" value="0"></label>
+    <label>最大值<input id="q-max" type="number" value="10"></label>
+    <label>答案<input id="q-ans" type="number" value="5"></label>
+  </div>
+  <label>揭晓时的话<textarea id="q-reveal" rows="2" maxlength="300" placeholder="答完之后显示，比如那 4 次分别是哪几次"></textarea></label>
+  <div class="photo-pick" id="q-photo"></div>
+  <div class="dlg-actions">
+    <span class="grow"></span>
+    <button class="btn" id="q-cancel">取消</button>
+    <button class="btn primary" id="q-save">保存</button>
+  </div>
+</div></dialog>
+
+<!-- 小纸条 -->
+<dialog id="noteDlg"><div class="dlg">
+  <h3>写一张小纸条</h3>
+  <label>内容<textarea id="n-text" rows="4" maxlength="200" placeholder="想说的话、一句玩笑、一个小约定…"></textarea></label>
+  <div class="row2">
+    <label>署名<input id="n-by" maxlength="12" placeholder="谁写的"></label>
+    <label>封存到（可选，做成时间胶囊）<input id="n-seal" type="date"></label>
+  </div>
+  <div class="swatches" id="n-colors">
+    <label><input type="radio" name="ncolor" value="#ffe27a" checked><span style="--c:#ffe27a"></span></label>
+    <label><input type="radio" name="ncolor" value="#ffb3c1"><span style="--c:#ffb3c1"></span></label>
+    <label><input type="radio" name="ncolor" value="#a9e2c4"><span style="--c:#a9e2c4"></span></label>
+    <label><input type="radio" name="ncolor" value="#a9d4f5"><span style="--c:#a9d4f5"></span></label>
+    <label><input type="radio" name="ncolor" value="#d9c2f2"><span style="--c:#d9c2f2"></span></label>
+  </div>
+  <div class="muted" style="font-size:12px">封存只是仪式感：到日子之前纸条会收进信封里，不是真正的加密。</div>
+  <div class="dlg-actions"><span class="grow"></span><button class="btn" id="n-cancel">取消</button><button class="btn primary" id="n-save">贴上去</button></div>
+</div></dialog>
+
+<!-- 记账 -->
+<dialog id="ledgerDlg"><div class="dlg">
+  <h3 id="l-h">记一笔</h3>
+  <div class="segmini" id="l-type"><button type="button" data-t="out" class="on">支出</button><button type="button" data-t="in">收入</button></div>
+  <div class="row-amt">
+    <label>金额（可以直接写算式）<input id="l-amt" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00 或 45.5+12*2"></label>
+    <label>币种<select id="l-cur"></select></label>
+  </div>
+  <div class="calcline"><button class="chip" id="l-calc" type="button">分账计算器 · 税 / 小费 / 按人分</button><span class="muted" id="l-conv" style="font-size:12px" hidden></span></div>
+  <div><div class="muted" style="font-size:13px;margin-bottom:6px">分类</div><div class="chips" id="l-cats"></div>
+    <div class="addcat" id="l-addcat" hidden><input id="l-newcat" maxlength="8" placeholder="新分类名，比如：宠物"><button class="btn" id="l-addcat-ok" type="button">添加</button></div></div>
+  <div class="row2">
+    <label>日期<input id="l-date" type="date"></label>
+    <label>谁付的<select id="l-by"></select></label>
+  </div>
+  <label>备注<input id="l-note" maxlength="40" placeholder="比如：火锅、地铁卡、房租"></label>
+  <label class="chk" id="l-split-wrap"><input type="checkbox" id="l-split" checked><span>两个人分摊（AA）。不勾就是个人开销，不参与结算</span></label>
+  <div class="ratio" id="l-ratio-wrap">
+    <label>怎么分<select id="l-ratio-mode"><option value="eq">平分 50 / 50</option><option value="cu">按各自的份额</option></select></label>
+    <div id="l-ratio-cu" class="ratio-cu" hidden><label><span id="l-r1name">我 承担</span><input id="l-r1" type="text" inputmode="decimal" placeholder="0.00"></label><div class="muted" id="l-r2"></div></div>
+  </div>
+  <div class="dlg-actions"><button class="btn danger" id="l-del" hidden>删除</button><span class="grow"></span><button class="btn" id="l-cancel">取消</button><button class="btn primary" id="l-save">保存</button></div>
+</div></dialog>
+
+<!-- 分账计算器 -->
+<dialog id="splitDlg"><div class="dlg">
+  <h3>分账计算器</h3>
+  <div class="muted" id="sp-cur" style="font-size:12px"></div>
+  <div class="segmini" id="sp-mode"><button type="button" data-m="eq" class="on">平均分</button><button type="button" data-m="items">按各自点的</button></div>
+  <label id="sp-sub-wrap">账单小计（税前，可以写算式）<input id="sp-sub" type="text" inputmode="decimal" autocomplete="off" placeholder="例如 86.4 或 45+30.4"></label>
+  <div id="sp-subshow" class="muted" style="font-size:13px" hidden></div>
+  <div class="row2">
+    <div class="spf"><label>税<span class="inl"><input id="sp-tax" type="text" inputmode="decimal" placeholder="0"><select id="sp-tax-u"><option value="%">%</option><option value="$">金额</option></select></span></label><div class="chips" id="sp-tax-chips"></div></div>
+    <div class="spf"><label>小费<span class="inl"><input id="sp-tip" type="text" inputmode="decimal" placeholder="0"><select id="sp-tip-u"><option value="%">%</option><option value="$">金额</option></select></span></label><div class="chips" id="sp-tip-chips"></div></div>
+  </div>
+  <label class="chk"><input type="checkbox" id="sp-tipbase" checked><span>小费按税前金额算（不勾就按含税金额算）</span></label>
+  <div><div class="muted" style="font-size:13px;margin-bottom:6px" id="sp-ph">几个人分</div><div id="sp-people" class="sppeople"></div>
+    <button class="edit-link" type="button" id="sp-addp">+ 加一个人（有朋友一起）</button></div>
+  <label id="sp-shared-wrap" hidden>大家一起分的菜（共享的，平均摊给所有人）<input id="sp-shared" type="text" inputmode="decimal" placeholder="0"></label>
+  <div id="sp-result" class="spresult"></div>
+  <div class="dlg-actions"><button class="btn" id="sp-copy" type="button">复制结果</button><span class="grow"></span><button class="btn" id="sp-cancel" type="button">关闭</button><button class="btn primary" id="sp-fill" type="button">填入账本</button></div>
+</div></dialog>
+
+<!-- 汇率 / 币种 -->
+<dialog id="fxDlg"><div class="dlg">
+  <h3>汇率与币种</h3>
+  <label>结算货币（所有金额都折算成它来统计，默认加币）<select id="fx-base"></select></label>
+  <div class="fxrows" id="fx-rows"></div>
+  <div class="fxadd"><input id="fx-newcode" maxlength="3" placeholder="币种代码，如 SGD" autocapitalize="characters"><input id="fx-newrate" type="number" step="any" min="0" placeholder="1 单位 = ?"><button class="btn" id="fx-add" type="button">添加币种</button></div>
+  <div class="muted" id="fx-meta" style="font-size:12px"></div>
+  <div class="muted" id="fx-src" style="font-size:12px"></div>
+  <div class="dlg-actions"><button class="btn" id="fx-refresh" type="button" hidden>让 Claude 联网查最新汇率</button><span class="grow"></span><button class="btn" id="fx-cancel" type="button">取消</button><button class="btn primary" id="fx-save" type="button">保存</button></div>
+</div></dialog>
+
+<!-- 智能记账 -->
+<dialog id="aiDlg"><div class="dlg">
+  <h3>智能记账</h3>
+  <div class="muted" style="font-size:13px">随便说，一句话可以记好几笔。比如：「昨晚 Costco 86.4 刀，我付的，AA；周六打车 25 美金；收到红包 200」</div>
+  <textarea id="ai-text" rows="4" maxlength="800" placeholder="花了什么、多少钱、什么币种、谁付的、哪天（不说就是今天）"></textarea>
+  <div id="ai-img-wrap" hidden><label class="filebtn btn">+ 小票照片<input id="ai-file" type="file" accept="image/*" multiple hidden></label> <span class="muted" id="ai-imgs" style="font-size:13px"></span></div>
+  <div id="ai-out"></div>
+  <div class="muted" style="font-size:12px">文字和照片会发给 Claude 来识别。识别结果先给你看，确认之后才会真的记进账本。</div>
+  <div class="dlg-actions"><span class="muted" id="ai-status" style="font-size:13px"></span><span class="grow"></span><button class="btn" id="ai-cancel" type="button">关闭</button><button class="btn" id="ai-go" type="button">识别</button><button class="btn primary" id="ai-save" type="button" hidden>记下</button></div>
+</div></dialog>
+
+<dialog id="pickDlg"><div class="dlg">
+  <h3>从相册选一张照片</h3>
+  <div class="pick-grid" id="pick-grid"></div>
+  <div class="dlg-actions"><span class="grow"></span><button class="btn" id="pick-cancel">取消</button></div>
+</div></dialog>
+
+<dialog id="siteDlg"><div class="dlg">
+  <h3>网站设置</h3>
+  <label>标题<input id="site-title" maxlength="24"></label>
+  <label>副标题<textarea id="site-sub" rows="2" maxlength="120"></textarea></label>
+  <label>我们的故事从哪天开始（可选，首页会显示天数）<input id="site-since" type="date"></label>
+  <div class="row2">
+    <label>记账用的名字 1<input id="site-p1" maxlength="8" placeholder="我"></label>
+    <label>记账用的名字 2<input id="site-p2" maxlength="8" placeholder="她"></label>
+  </div>
+  <label>每月预算（可选，按「结算货币」计）<input id="site-budget" type="number" min="0" step="1" placeholder="例如 2000"></label>
+  <p class="muted" style="margin:0;font-size:12px"><span id="site-who"></span> <button class="edit-link" id="site-logout" type="button">退出登录</button></p>
+  <div class="dlg-actions"><span class="grow"></span><button class="btn" id="site-cancel">取消</button><button class="btn primary" id="site-save">保存</button></div>
+</div></dialog>
+
+<!-- Recap 故事 -->
+<div class="overlay" id="story" hidden>
+  <div class="story-bars" id="story-bars"></div>
+  <button class="ov-p" id="story-pause" type="button">暂停</button>
+  <button class="ov-x" id="story-x" type="button" aria-label="关闭">×</button>
+  <div id="story-stage"></div>
+  <div class="story-hit l" id="story-l"></div><div class="story-hit r" id="story-r"></div>
+</div>
+
+<!-- 幻灯片放映 -->
+<div class="overlay" id="show" hidden>
+  <div class="show-bar" id="show-bar"></div>
+  <div id="show-stage"></div>
+  <div class="show-cap" id="show-cap"></div>
+  <button class="show-nav l" id="show-prev" type="button" aria-label="上一张">‹</button>
+  <button class="show-nav r" id="show-next" type="button" aria-label="下一张">›</button>
+  <button class="ov-p show" id="show-pause" type="button">暂停</button>
+  <button class="ov-x show" id="show-x" type="button" aria-label="关闭">×</button>
+</div>
+
+<canvas id="fx-top" aria-hidden="true"></canvas>
+<div class="lselbar" id="lsel-bar" hidden></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="themes.js"></script>
+<script src="fx.js"></script>
+<script src="scene3d.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="supabase-shim.js"></script>
+<script src="app.js"></script>
+
+
+</body>
+</html>

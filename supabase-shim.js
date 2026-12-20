@@ -1,0 +1,270 @@
+/* Supabase adapter.
+   app.js was written against three small APIs (db / assets / sample). This file
+   provides the same three on top of Supabase, so the app logic stays unchanged:
+     use('db')      -> collection(name).add / onSnapshot, doc('col/id').set / update / delete / onSnapshot
+     use('assets')  -> upload(blob) -> {id}, delete(id)
+     use('sample')  -> sample(prompt, {images, webSearch}) -> {text}   (via the claude-proxy Edge Function)
+   It also owns the sign-in screen: nothing loads until a member is signed in. */
+(function () {
+  'use strict';
+  const cfg = window.APP_CONFIG || {};
+  const BUCKET = 'photos';
+  const DOC_TABLES = new Set(['photos', 'items', 'quiz', 'notes', 'wishes', 'ledger']);
+
+  if (!window.supabase || !cfg.supabaseUrl || !cfg.supabaseKey) {
+    console.error('Supabase is not configured: check config.js');
+    window.claude = { use: () => Promise.reject(new Error('not configured')), blobUrl: () => '' };
+    return;
+  }
+  const sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  });
+
+  /* ---------- errors: map to the codes app.js already understands ---------- */
+  function wrap(e, fallback) {
+    const msg = (e && (e.message || e.error_description)) || 'error';
+    const x = new Error(msg);
+    const c = e && (e.code || e.statusCode || e.status);
+    if (c === '42501' || /row-level security|permission|not authorized/i.test(msg)) x.code = 'invalid_argument';
+    else if (c === '413' || /too large|exceeded the maximum/i.test(msg)) x.code = 'too_large';
+    else if (/mime|not supported/i.test(msg)) { x.code = 'unsupported_type'; x.message = '这种文件格式不支持'; }
+    else x.code = fallback || 'error';
+    return x;
+  }
+  const clean = (o) => JSON.parse(JSON.stringify(o == null ? {} : o));
+
+  /* ---------- sign-in wall ---------- */
+  const wall = (() => {
+    const el = document.createElement('div');
+    el.className = 'authwall';
+    el.hidden = true;
+    el.innerHTML =
+      '<form class="authbox" autocomplete="on">' +
+      '<div class="authlogo"><i></i><i></i></div>' +
+      '<h2 id="auth-title">我们的回忆</h2>' +
+      '<p id="auth-msg" class="authmsg">登录后才能看到内容</p>' +
+      '<label>邮箱<input id="auth-email" type="email" autocomplete="username" required></label>' +
+      '<label>密码<input id="auth-pass" type="password" autocomplete="current-password" required></label>' +
+      '<button class="btn primary" id="auth-go" type="submit">登录</button>' +
+      '<button class="btn" id="auth-out" type="button" hidden>换个账号登录</button>' +
+      '</form>';
+    document.addEventListener('DOMContentLoaded', () => document.body.append(el));
+    if (document.body) document.body.append(el);
+    return el;
+  })();
+  const $w = (id) => wall.querySelector('#' + id);
+
+  function askLogin(note) {
+    return new Promise((resolve) => {
+      const form = wall.querySelector('form');
+      wall.hidden = false;
+      $w('auth-out').hidden = true;
+      $w('auth-go').hidden = false;
+      $w('auth-email').closest('label').hidden = false;
+      $w('auth-pass').closest('label').hidden = false;
+      $w('auth-msg').textContent = note || '登录后才能看到内容';
+      $w('auth-msg').classList.toggle('bad', !!note);
+      setTimeout(() => $w('auth-email').focus(), 50);
+      form.onsubmit = async (ev) => {
+        ev.preventDefault();
+        const btn = $w('auth-go');
+        btn.disabled = true;
+        btn.textContent = '登录中…';
+        const { error } = await sb.auth.signInWithPassword({
+          email: $w('auth-email').value.trim(),
+          password: $w('auth-pass').value,
+        });
+        btn.disabled = false;
+        btn.textContent = '登录';
+        if (error) {
+          $w('auth-msg').textContent = /invalid/i.test(error.message) ? '邮箱或密码不对' : '登录失败：' + error.message;
+          $w('auth-msg').classList.add('bad');
+          return;
+        }
+        $w('auth-pass').value = '';
+        resolve();
+      };
+    });
+  }
+  function showDenied(email) {
+    return new Promise((resolve) => {
+      wall.hidden = false;
+      wall.querySelector('form').onsubmit = (e) => e.preventDefault();
+      $w('auth-email').closest('label').hidden = true;
+      $w('auth-pass').closest('label').hidden = true;
+      $w('auth-go').hidden = true;
+      $w('auth-msg').textContent = (email || '这个账号') + ' 不在成员名单里，没有权限。';
+      $w('auth-msg').classList.add('bad');
+      const out = $w('auth-out');
+      out.hidden = false;
+      out.onclick = async () => { await sb.auth.signOut(); resolve(); };
+    });
+  }
+
+  let session = null;
+  const authReady = (async () => {
+    for (;;) {
+      const { data } = await sb.auth.getSession();
+      if (data.session) {
+        const { data: ok, error } = await sb.rpc('is_member');
+        if (!error && ok === true) { session = data.session; wall.hidden = true; return session; }
+        if (error && /JWT|network|fetch/i.test(error.message || '')) { await sb.auth.signOut(); await askLogin('登录已过期，请重新登录'); continue; }
+        await showDenied(data.session.user && data.session.user.email);
+      } else {
+        await askLogin();
+      }
+    }
+  })();
+  sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT' && session) location.reload(); });
+
+  /* ---------- db ---------- */
+  const keyCol = (t) => (t === 'settings' ? 'key' : 'id');
+  const snapDocs = (rows, t) => rows.map((r) => ({ id: r[keyCol(t)], data: () => r.data || {} }));
+
+  async function fetchAll(table) {
+    const out = [];
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await sb.from(table).select(keyCol(table) + ',data')
+        .order(table === 'settings' ? 'key' : 'created_at', { ascending: true }).range(from, from + 999);
+      if (error) throw wrap(error);
+      out.push(...data);
+      if (data.length < 1000) break;
+    }
+    return out;
+  }
+
+  const live = new Set();
+  function listen(table, onData, onErr, onlyKey) {
+    let alive = true, timer = 0, chan = null, busy = false, again = false;
+    const load = async () => {
+      if (busy) { again = true; return; }
+      busy = true;
+      try {
+        let rows = await fetchAll(table);
+        if (onlyKey != null) rows = rows.filter((r) => r[keyCol(table)] === onlyKey);
+        if (table === 'photos') await signUrls(rows.map((r) => r.data && r.data.assetId));
+        if (alive) onData(rows);
+      } catch (e) { if (alive && onErr) onErr(e); }
+      busy = false;
+      if (again) { again = false; load(); }
+    };
+    const kick = () => { clearTimeout(timer); timer = setTimeout(load, 120); };
+    load();
+    chan = sb.channel('rt-' + table + '-' + Math.random().toString(36).slice(2))
+      .on('postgres_changes', { event: '*', schema: 'public', table }, kick).subscribe();
+    const handle = { reload: load };
+    live.add(handle);
+    return () => { alive = false; clearTimeout(timer); live.delete(handle); if (chan) sb.removeChannel(chan); };
+  }
+  // phones drop websockets in the background: refresh everything when the tab comes back
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) live.forEach((h) => h.reload()); });
+
+  const db = {
+    collection(name) {
+      if (!DOC_TABLES.has(name)) throw new Error('unknown collection ' + name);
+      return {
+        async add(data) {
+          const { data: row, error } = await sb.from(name).insert({ data: clean(data) }).select('id').single();
+          if (error) throw wrap(error);
+          return { id: row.id };
+        },
+        onSnapshot(cb, err) {
+          return listen(name, (rows) => cb({ docs: snapDocs(rows, name), metadata: { fromCache: false } }), err);
+        },
+      };
+    },
+    doc(path) {
+      const [table, id] = path.split('/');
+      if (!DOC_TABLES.has(table) && table !== 'settings') throw new Error('unknown doc ' + path);
+      const kc = keyCol(table);
+      return {
+        async set(data) {
+          const { error } = await sb.from(table).upsert({ [kc]: id, data: clean(data) });
+          if (error) throw wrap(error);
+        },
+        async update(patch) {
+          const { data: row, error } = await sb.from(table).select('data').eq(kc, id).maybeSingle();
+          if (error) throw wrap(error);
+          if (!row) throw wrap({ message: 'not found' }, 'not_found');
+          const { error: e2 } = await sb.from(table).update({ data: { ...row.data, ...clean(patch) } }).eq(kc, id);
+          if (e2) throw wrap(e2);
+        },
+        async delete() {
+          const { error } = await sb.from(table).delete().eq(kc, id);
+          if (error) throw wrap(error);
+        },
+        onSnapshot(cb, err) {
+          return listen(table, (rows) => {
+            const r = rows[0];
+            cb({ exists: !!r, data: () => (r ? r.data || {} : {}), id, metadata: { fromCache: false } });
+          }, err, id);
+        },
+      };
+    },
+  };
+
+  /* ---------- assets: private bucket + signed URLs ---------- */
+  const SIGN_SECS = 7 * 24 * 3600;
+  const urls = new Map(); // id -> {u, exp}
+  async function signUrls(ids) {
+    const now = Date.now();
+    const need = [...new Set(ids.filter((i) => i && !(urls.get(i) && urls.get(i).exp > now + 3600e3)))];
+    for (let i = 0; i < need.length; i += 100) {
+      const part = need.slice(i, i + 100);
+      const { data, error } = await sb.storage.from(BUCKET).createSignedUrls(part, SIGN_SECS);
+      if (error) { console.error(error); continue; }
+      (data || []).forEach((d, k) => { if (d && d.signedUrl) urls.set(part[k], { u: d.signedUrl, exp: now + SIGN_SECS * 1000 }); });
+    }
+  }
+  const assets = {
+    async upload(blob) {
+      const id = crypto.randomUUID();
+      const { error } = await sb.storage.from(BUCKET).upload(id, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+      if (error) throw wrap(error);
+      await signUrls([id]);
+      return { id };
+    },
+    async delete(id) {
+      const { error } = await sb.storage.from(BUCKET).remove([id]);
+      if (error) throw wrap(error);
+      urls.delete(id);
+    },
+  };
+
+  /* ---------- sample: Claude through the Edge Function ---------- */
+  const toB64 = (blob) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1] || '');
+    r.onerror = () => rej(r.error);
+    r.readAsDataURL(blob);
+  });
+  async function sample(prompt, opts) {
+    opts = opts || {};
+    const images = [];
+    for (const b of opts.images || []) images.push({ media_type: b.type || 'image/jpeg', data: await toB64(b) });
+    const { data, error } = await sb.functions.invoke('claude-proxy', {
+      body: { prompt, images, webSearch: !!opts.webSearch },
+    });
+    if (error) {
+      let code = 'error', status = error.context && error.context.status;
+      try { const j = await error.context.json(); code = j.error || code; } catch (e) { /* not json */ }
+      const x = new Error('claude-proxy ' + code);
+      x.code = code === 'no_key' ? 'no_key' : status === 429 || code === 'rate_limited' ? 'rate_limited' : code === 'forbidden' ? 'not_granted' : code;
+      throw x;
+    }
+    if (!data || typeof data.text !== 'string') throw new Error('empty reply');
+    return { text: data.text };
+  }
+  sample.limits = async () => ({ images: true });
+
+  /* ---------- public surface (same shape the app expects) ---------- */
+  window.claude = {
+    use(name) {
+      const pick = name === 'db' ? db : name === 'assets' ? assets : name === 'sample' ? sample : null;
+      return authReady.then(() => pick);
+    },
+    blobUrl(id) { const e = urls.get(id); return e ? e.u : ''; },
+    async signOut() { await sb.auth.signOut(); },
+    get userEmail() { return session && session.user ? session.user.email : ''; },
+  };
+})();
