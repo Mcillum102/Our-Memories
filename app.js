@@ -214,6 +214,12 @@ function dragify(el,onTap){
   el.addEventListener('pointerup',e=>end(e,false));
   el.addEventListener('pointercancel',e=>end(e,true));
 }
+function photoTag(p){
+  const tags=tagsOf(p);if(!tags.length) return null;
+  const first=S.view==='album'&&tags.includes(S.albumItem)?S.albumItem:tags[0];
+  return h('span',{class:'ptag',role:'link',title:'回到回顾',onpointerdown:e=>e.stopPropagation(),
+    onclick:e=>{e.stopPropagation();goMemory(first);}},'# '+itemById(first).title+(tags.length>1?' +'+(tags.length-1):'')+' ›');
+}
 function polaroid(p,list,opts){
   opts=opts||{};
   const src=blobUrl(p.assetId);
@@ -222,7 +228,7 @@ function polaroid(p,list,opts){
     src?h('img',{src,alt:p.caption||'',loading:'lazy',draggable:'false'}):null,
     h('span',{class:'pcap'},p.caption||p.place||fmtFull(p.date)||''),
     opts.badge?h('span',{class:'onyr'},opts.badge):null,
-    tagsOf(p).length?h('span',{class:'ptag'},'# '+itemById(tagsOf(p)[0]).title+(tagsOf(p).length>1?' +'+(tagsOf(p).length-1):'')):null);
+    photoTag(p));
   if(opts.drag) dragify(el,()=>openLB(p.id,list));
   else el.addEventListener('click',()=>openLB(p.id,list));
   return el;
@@ -452,11 +458,9 @@ function renderAlbum(anim){
   if(!tag&&S.albumYear!=='all'&&!ys.includes(S.albumYear)) S.albumYear='all';
   const list=tag?photosOf(tag.id):S.albumYear==='all'?all:all.filter(p=>yearOf(p)===S.albumYear);
   if(tag){
-    v.append(h('div',{class:'tagnav'},h('a',{class:'btn small',href:'#recap'},'← 回到回顾'),h('a',{class:'btn small',href:'#album'},'看全部照片')),
+    v.append(h('div',{class:'tagnav'},h('button',{class:'btn small',type:'button',onclick:()=>goMemory(tag.id)},'← 回到回顾'),h('a',{class:'btn small',href:'#album'},'看全部照片')),
       h('div',{class:'page-h'},h('h1',{},tag.title)),
-      h('div',{class:'tagmeta'},h('span',{},tag.category),tag.date?h('span',{},fmtFull(tag.date)):null,placeLink(tag)),
-      ...[tag.note?h('p',{class:'muted',style:'margin:8px 0 0;white-space:pre-wrap'},tag.note):null,
-        tag.lat!=null&&tag.lng!=null?mapFrame(tag):null].filter(Boolean));
+      h('div',{class:'tagmeta'},h('span',{},tag.category),tag.date?h('span',{},fmtFull(tag.date)):null,placeLink(tag)));
   }else{
     v.append(h('div',{class:'page-h'},h('h1',{},'相册')),h('p',{class:'muted',style:'margin:6px 0 0'},'每张都是宝丽来，点开可以写下它的故事。'));
     const used=S.items.map(it=>({it,n:photosOf(it.id).length})).filter(x=>x.n);
@@ -578,7 +582,7 @@ function fillLB(){
 function drawLbTags(p){
   const mine=tagsOf(p);
   $('#lb-tags').replaceChildren(...mine.map(id=>h('span',{class:'ltag'},
-    h('button',{type:'button',onclick:()=>{$('#lb').close();location.hash='#album/'+id;}},'# '+itemById(id).title),
+    h('button',{type:'button',title:'回到回顾',onclick:()=>goMemory(id)},'# '+itemById(id).title+' ›'),
     h('button',{type:'button','aria-label':'去掉这个标签',onclick:()=>setTags(p,mine.filter(x=>x!==id))},'×'))));
   const sel=$('#lb-addtag');sel.replaceChildren(h('option',{value:''},'＋ 加到某个活动…'));
   cats().forEach(c=>{
@@ -678,17 +682,56 @@ function placeLink(it){
 }
 function itemCard(it){
   const ps=photosOf(it.id);
-  const go=()=>{location.hash='#album/'+it.id;};
-  const el=h('div',{class:'card card-link tilt',role:'button',tabindex:'0','aria-label':(it.title||'')+'：看照片',onclick:go,
+  const go=()=>openMemory(it.id);
+  const el=h('div',{class:'card card-link tilt',role:'button',tabindex:'0','aria-label':(it.title||'')+'：看详情',onclick:go,
       onkeydown:e=>{if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();go();}}},
     h('h3',{},it.title||'（未命名）',it.sample?h('span',{class:'tag',style:'margin-left:8px'},'示例'):null),
     it.note?h('p',{},it.note):null,
     h('div',{class:'meta'},it.date?h('span',{},fmtDay(it.date)):null,placeLink(it)),
     h('div',{class:'thumbs'},ps.slice(0,3).map(p=>h('img',{src:blobUrl(p.assetId),alt:'',loading:'lazy'})),
-      h('span',{},ps.length?ps.length+' 张照片 →':'添加照片 →')),
+      h('span',{},ps.length?ps.length+' 张照片 →':'查看详情 →')),
     h('button',{class:'btn small edit',type:'button','aria-label':'编辑',onclick:e=>{e.stopPropagation();openItem(it);}},'编辑'));
   return el;
 }
+
+/* activity detail popup */
+const MEM={id:null,sig:'',psig:'',pending:null};
+function openMemory(id){
+  MEM.id=id;MEM.sig=MEM.psig='';drawMem();
+  if(itemById(id)&&!$('#memDlg').open) $('#memDlg').showModal();
+}
+/* from a photo tag or the album: go to 回顾 and show that activity */
+function goMemory(id){
+  const it=itemById(id);if(!it) return;
+  if($('#lb').open) $('#lb').close();
+  S.recapYear=yearOf(it);
+  if(S.view==='recap'){renderRecap(false);openMemory(id);}
+  else{MEM.pending=id;location.hash='#recap';}
+}
+function drawMem(){
+  const it=itemById(MEM.id);
+  if(!it){if($('#memDlg').open) $('#memDlg').close();return;}
+  const sig=JSON.stringify([it.title,it.category,it.date,it.note,it.place,it.lat,it.lng]);
+  if(sig!==MEM.sig){ /* rebuilt only on change, so the map does not reload */
+    MEM.sig=sig;
+    $('#mem-title').textContent=it.title||'（未命名）';
+    $('#mem-info').replaceChildren(...[
+      h('div',{class:'tagmeta'},h('span',{},it.category),it.date?h('span',{},fmtFull(it.date)):null,placeLink(it)),
+      it.note?h('p',{class:'mem-note'},it.note):null,
+      it.lat!=null&&it.lng!=null?mapFrame(it):null].filter(Boolean));
+  }
+  const ps=photosOf(it.id),psig=ps.map(p=>p.id+blobUrl(p.assetId)).join();
+  if(psig!==MEM.psig||!$('#mem-photos').childElementCount){
+    MEM.psig=psig;
+    $('#mem-photos').replaceChildren(...(ps.length?ps.map(p=>h('button',{type:'button','aria-label':p.caption||'查看照片',onclick:()=>openLB(p.id,ps)},
+      h('img',{src:blobUrl(p.assetId),alt:p.caption||'',loading:'lazy'}))):[h('div',{class:'muted mem-none'},'还没有照片。')]));
+  }
+}
+$('#mem-close').onclick=()=>$('#memDlg').close();
+$('#mem-edit').onclick=()=>{const it=itemById(MEM.id);if(it) openItem(it);};
+$('#mem-add').onclick=()=>{const id=MEM.id;$('#memDlg').close();location.hash='#album/'+id;};
+$('#memDlg').addEventListener('click',e=>{if(e.target===$('#memDlg')) $('#memDlg').close();});
+for(const id of ['#lb','#itemDlg']) $(id).addEventListener('close',()=>{if($('#memDlg').open) drawMem();});
 
 /* rename a section */
 let CAT=null;
@@ -1290,12 +1333,14 @@ function show(scroll){
   VIEWS.forEach(x=>$('#v-'+x).classList.toggle('on',x===S.view));
   renderHeader();
   if(S.view==='quiz') drawQuiz();else renderView(true);
+  if($('#memDlg').open) $('#memDlg').close();
+  if(MEM.pending&&S.view==='recap'){const id=MEM.pending;MEM.pending=null;openMemory(id);}
   if(scroll!==false) window.scrollTo({top:0});
 }
 let queued=false;
 function rerender(){
   if(queued) return;queued=true;
-  requestAnimationFrame(()=>{queued=false;renderHeader();renderView(false);});
+  requestAnimationFrame(()=>{queued=false;renderHeader();renderView(false);if($('#memDlg').open) drawMem();});
 }
 window.addEventListener('hashchange',()=>show());
 let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(S.view==='home')renderHome(false);},250);});
