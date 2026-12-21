@@ -975,6 +975,7 @@ function drawQuestion(v){
   }
 }
 function finishQ(card,scoreEl,right,q,pts,good,head,line){
+  head=(good?q.onRight:q.onWrong)||head;
   Q.streak=good?Q.streak+1:0;
   const bonus=good&&pts>0?Math.min(Q.streak-1,4)*50:0;
   const gain=pts+bonus,before=Q.score;
@@ -1037,13 +1038,13 @@ function openQuiz(q){
   for(let i=0;i<4;i++){$('#q-o'+i).value=q&&q.options?q.options[i]||'':'';}
   $('#q-c'+((q&&q.type!=='num'&&q.correct)||0)).checked=true;
   $('#q-min').value=q&&q.type==='num'?q.min:0;$('#q-max').value=q&&q.type==='num'?q.max:10;$('#q-ans').value=q&&q.type==='num'?q.answer:5;
-  $('#q-reveal').value=q?q.reveal||'':'';
+  $('#q-reveal').value=q?q.reveal||'':'';$('#q-onright').value=q&&q.onRight||'';$('#q-onwrong').value=q&&q.onWrong||'';
   syncQType();drawQPhoto();$('#quizDlg').showModal();
 }
 $('#q-cancel').onclick=()=>$('#quizDlg').close();
 $('#q-save').onclick=async()=>{
   const text=$('#q-text').value.trim();if(!text){toast('先写题目');return;}
-  const data={q:text,reveal:$('#q-reveal').value.trim(),photoId:QEphoto||null,setId:QE?QE.setId||Q.open:Q.open,createdAt:QE?QE.createdAt||Date.now():Date.now()};
+  const data={q:text,reveal:$('#q-reveal').value.trim(),onRight:$('#q-onright').value.trim(),onWrong:$('#q-onwrong').value.trim(),photoId:QEphoto||null,setId:QE?QE.setId||Q.open:Q.open,createdAt:QE?QE.createdAt||Date.now():Date.now()};
   if(QE&&QE.sample) data.sample=true;
   if($('#q-type-text').checked){
     const answers=$('#q-answers').value.split(/[\/、,，]/).map(x=>x.trim()).filter(Boolean);
