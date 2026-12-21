@@ -9,7 +9,7 @@
   'use strict';
   const cfg = window.APP_CONFIG || {};
   const BUCKET = 'photos';
-  const DOC_TABLES = new Set(['photos', 'items', 'quiz', 'notes', 'wishes', 'ledger']);
+  const DOC_TABLES = new Set(['photos', 'items', 'quiz', 'notes', 'wishes']);
 
   if (!window.supabase || !cfg.supabaseUrl || !cfg.supabaseKey) {
     console.error('Supabase is not configured: check config.js');
