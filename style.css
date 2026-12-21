@@ -319,6 +319,9 @@ main{position:relative;z-index:2;max-width:1100px;margin:0 auto;padding:84px 20p
 .opt.wrong{border-color:var(--bad);background:var(--bad-soft);animation:none}
 .opt[disabled]{cursor:default}
 .numbox{text-align:center}
+.qhint{margin:-4px 0 14px;padding:9px 14px;border-radius:12px;background:var(--accent-soft);color:var(--ink);font-size:14px}
+.qinput{width:100%;box-sizing:border-box;font:inherit;font-size:22px;text-align:center;padding:14px 16px;border-radius:16px;border:1.5px solid var(--line);background:var(--surface);color:var(--ink);outline:none;transition:border-color .2s,box-shadow .2s}
+.qinput:focus{border-color:var(--accent);box-shadow:0 0 0 4px var(--accent-soft)}
 .numval{font-family:var(--serif);font-size:72px;line-height:1.1;margin:6px 0 10px;color:var(--accent);font-weight:900}
 input[type=range]{width:100%;accent-color:var(--accent);height:36px}
 .range-lab{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:18px}

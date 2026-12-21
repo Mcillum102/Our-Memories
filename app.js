@@ -120,6 +120,14 @@ function sortedPhotos(){return [...S.photos].sort((a,b)=>String(b.date||'').loca
 function quizSets(){return S.quiz.filter(q=>q.kind==='set').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
 function setQuestions(id){return S.quiz.filter(q=>q.kind!=='set'&&q.setId===id).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
 function sortedQuiz(){return setQuestions(Q.open);}
+const QTYPE={mc:'四选一',num:'猜数字',text:'填空'};
+function typeLabel(q){return QTYPE[q.type]||'四选一';}
+function textAnswers(q){return (Array.isArray(q.answers)&&q.answers.length?q.answers:[q.answer]).map(x=>String(x==null?'':x).trim()).filter(Boolean);}
+function normText(x){return String(x).normalize('NFKC').toLowerCase().replace(/[\s\p{P}\p{S}]/gu,'');}
+function textMatch(input,q){
+  const g=normText(input);if(!g) return false;
+  return textAnswers(q).some(a=>{const n=normText(a);return n&&(g===n||(n.length>=2&&g.includes(n)));});
+}
 function years(){
   const set=new Set([CUR_YEAR]);
   S.photos.forEach(p=>set.add(yearOf(p)));S.items.forEach(i=>set.add(yearOf(i)));
@@ -831,7 +839,7 @@ function drawSet(v,set){
     h('div',{class:'qs-info'},
       h('h1',{},set.title||'未命名'),
       set.desc?h('p',{class:'muted',style:'margin:4px 0 0'},set.desc):null,
-      h('p',{class:'muted',style:'margin:8px 0 14px;font-size:13px'},qs.length+' 题 · 满分 '+(qs.length*1000)+'。四选一有 15 秒倒计时，答得越快分越高；猜数字拖滑块，越接近越高；连对还有加成。'),
+      h('p',{class:'muted',style:'margin:8px 0 14px;font-size:13px'},qs.length+' 题 · 满分 '+(qs.length*1000)+'。四选一有 15 秒倒计时，答得越快分越高；猜数字拖滑块，越接近越高；填空写对拿满分；连对还有加成。'),
       h('div',{style:'display:flex;gap:10px;align-items:center;flex-wrap:wrap'},
         h('button',{class:'btn primary big',type:'button',disabled:qs.length?null:true,onclick:startQuiz},'开始答题'),
         h('label',{style:'font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center'},shuf,'打乱顺序')),
@@ -851,8 +859,8 @@ function drawSet(v,set){
     twoStep(del,()=>run(()=>S.db.doc('quiz/'+q.id).delete(),'已删除'));
     return h('div',{class:'qrow'},
       h('div',{class:'muted',style:'width:22px'},i+1),
-      h('div',{class:'t'},h('div',{},h('span',{class:'qtype'},q.type==='num'?'猜数字':'四选一'),q.q,q.sample?h('span',{class:'tag',style:'margin-left:8px'},'示例'):null),
-        h('small',{},q.type==='num'?'答案 '+q.answer+'（'+q.min+'–'+q.max+'）':'答案：'+(q.options||[])[q.correct]+(q.photoId?' · 有照片':''))),
+      h('div',{class:'t'},h('div',{},h('span',{class:'qtype'},typeLabel(q)),q.q,q.sample?h('span',{class:'tag',style:'margin-left:8px'},'示例'):null),
+        h('small',{},q.type==='num'?'答案 '+q.answer+'（'+q.min+'–'+q.max+'）':q.type==='text'?'答案：'+textAnswers(q).join(' / ')+(q.hint?' · 提示：'+q.hint:'')+(q.photoId?' · 有照片':''):'答案：'+(q.options||[])[q.correct]+(q.photoId?' · 有照片':''))),
       h('button',{class:'btn small',type:'button',onclick:()=>openQuiz(q)},'编辑'),del);
   })));
 }
@@ -902,7 +910,7 @@ function drawQuestion(v){
   stopTimer();
   const q=Q.list[Q.i];
   const scoreEl=h('span',{class:'qscore'},'得分 '+Q.score);
-  const headL=h('span',{},'第 '+(Q.i+1)+' / '+Q.list.length+' 题 · '+(q.type==='num'?'猜数字':'四选一'));
+  const headL=h('span',{},'第 '+(Q.i+1)+' / '+Q.list.length+' 题 · '+typeLabel(q));
   const right=h('span',{},scoreEl,Q.streak>=2?h('span',{class:'streak'},'连对 ×'+Q.streak):null);
   const card=h('div',{class:'qcard'},h('div',{class:'qhead'},headL,right),h('h2',{class:'qtext'},q.q));
   v.append(h('div',{class:'qwrap'},card));
@@ -921,6 +929,21 @@ function drawQuestion(v){
       rng.disabled=true;go.hidden=true;
       finishQ(card,scoreEl,right,q,pts,diff===0||pts>=500,diff===0?'猜中了！':(pts>=500?'很接近！差 '+diff:'差 '+diff),'答案是 '+q.answer+'，你选的是 '+g+'。');
     };
+  }else if(q.type==='text'){
+    if(q.hint) card.append(h('div',{class:'qhint'},'提示：'+q.hint));
+    const inp=h('input',{type:'text',class:'qinput',placeholder:'写下你的答案',autocomplete:'off',autocapitalize:'off',maxlength:'40','aria-label':'你的答案'});
+    const go=h('button',{class:'btn primary big',type:'button'},'就这个了');
+    card.append(h('div',{class:'numbox'},inp,h('div',{style:'margin-top:16px'},go)));
+    if(!REDUCE) setTimeout(()=>{try{inp.focus({preventScroll:true});}catch(e){}},60);
+    const submit=()=>{
+      if(Q.answered)return;
+      const g=inp.value.trim();if(!g){toast('先写点什么');return;}
+      Q.answered=true;inp.disabled=true;go.hidden=true;
+      const ok=textMatch(g,q);
+      finishQ(card,scoreEl,right,q,ok?1000:0,ok,ok?'答对了！':'不对哦','正确答案：'+textAnswers(q)[0]+'　你写的是：'+g);
+    };
+    go.addEventListener('click',submit);
+    inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submit();}});
   }else{
     const bar=h('i');const secs=h('div',{class:'timer-s'},MC_SECONDS+'s');
     card.append(h('div',{class:'timer'},bar),secs);
@@ -999,12 +1022,13 @@ function openPick(cb){
   $('#pickDlg').showModal();
 }
 $('#pick-cancel').onclick=()=>$('#pickDlg').close();
-function syncQType(){const num=$('#q-type-num').checked;$('#q-mc').hidden=num;$('#q-num').hidden=!num;}
-$('#q-type-mc').onchange=$('#q-type-num').onchange=syncQType;
+function syncQType(){const num=$('#q-type-num').checked,txt=$('#q-type-text').checked;$('#q-mc').hidden=num||txt;$('#q-num').hidden=!num;$('#q-txt').hidden=!txt;}
+$('#q-type-mc').onchange=$('#q-type-num').onchange=$('#q-type-text').onchange=syncQType;
 function openQuiz(q){
   QE=q;QEphoto=q?q.photoId||null:null;
   $('#q-h').textContent=q?'编辑题目':'添加题目';
-  $('#q-type-num').checked=!!q&&q.type==='num';$('#q-type-mc').checked=!$('#q-type-num').checked;
+  $('#q-type-num').checked=!!q&&q.type==='num';$('#q-type-text').checked=!!q&&q.type==='text';$('#q-type-mc').checked=!$('#q-type-num').checked&&!$('#q-type-text').checked;
+  $('#q-answers').value=q&&q.type==='text'?textAnswers(q).join(' / '):'';$('#q-hint').value=q&&q.hint||'';
   $('#q-text').value=q?q.q:'';
   for(let i=0;i<4;i++){$('#q-o'+i).value=q&&q.options?q.options[i]||'':'';}
   $('#q-c'+((q&&q.type!=='num'&&q.correct)||0)).checked=true;
@@ -1017,7 +1041,11 @@ $('#q-save').onclick=async()=>{
   const text=$('#q-text').value.trim();if(!text){toast('先写题目');return;}
   const data={q:text,reveal:$('#q-reveal').value.trim(),photoId:QEphoto||null,setId:QE?QE.setId||Q.open:Q.open,createdAt:QE?QE.createdAt||Date.now():Date.now()};
   if(QE&&QE.sample) data.sample=true;
-  if($('#q-type-num').checked){
+  if($('#q-type-text').checked){
+    const answers=$('#q-answers').value.split(/[\/、,，]/).map(x=>x.trim()).filter(Boolean);
+    if(!answers.length){toast('写一个正确答案');return;}
+    Object.assign(data,{type:'text',answers,hint:$('#q-hint').value.trim()});
+  }else if($('#q-type-num').checked){
     const min=parseFloat($('#q-min').value),max=parseFloat($('#q-max').value),ans=parseFloat($('#q-ans').value);
     if(![min,max,ans].every(Number.isFinite)||min>=max){toast('最小值要小于最大值');return;}
     if(ans<min||ans>max){toast('答案要在范围内');return;}

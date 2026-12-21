@@ -105,6 +105,7 @@
   <div class="seg">
     <label><input type="radio" name="qtype" id="q-type-mc" value="mc" checked>四选一（有倒计时）</label>
     <label><input type="radio" name="qtype" id="q-type-num" value="num">猜数字（滑块）</label>
+    <label><input type="radio" name="qtype" id="q-type-text" value="text">填空（输入答案）</label>
   </div>
   <label>题目<textarea id="q-text" rows="2" maxlength="200" placeholder="例如：今年我们一共看了几次烟花？"></textarea></label>
   <div id="q-mc">
@@ -115,6 +116,11 @@
       <div class="mc-opt"><input type="radio" name="qcorrect" id="q-c3" value="3" aria-label="设为正确答案"><input id="q-o3" maxlength="40" placeholder="选项 D"></div>
     </div>
     <div class="muted" style="font-size:12px;margin-top:6px">左边的圆点选中的是正确答案。</div>
+  </div>
+  <div id="q-txt" hidden>
+    <label>正确答案（多种写法用 / 隔开）<input id="q-answers" maxlength="80" placeholder="例如：抱石攀岩 / 攀岩 / 抱石"></label>
+    <label>提示（可不写，答题时显示在题目下面）<input id="q-hint" maxlength="80" placeholder="例如：似乎更适合过年的时候送？"></label>
+    <div class="muted" style="font-size:12px;margin-top:6px">忽略大小写、空格和标点；她写的内容里包含任何一种写法就算对。</div>
   </div>
   <div id="q-num" class="row2" hidden style="grid-template-columns:1fr 1fr 1fr">
     <label>最小值<input id="q-min" type="number" value="0"></label>
