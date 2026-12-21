@@ -143,6 +143,7 @@
         let rows = await fetchAll(table);
         if (onlyKey != null) rows = rows.filter((r) => r[keyCol(table)] === onlyKey);
         if (table === 'photos') await signUrls(rows.map((r) => r.data && r.data.assetId));
+        if (table === 'items') await signUrls(rows.map((r) => r.data && r.data.posterId));
         if (alive) onData(rows);
       } catch (e) { if (alive && onErr) onErr(e); }
       busy = false;
