@@ -75,9 +75,9 @@
   <label>名称<input id="it-title" maxlength="60" placeholder="地点 / 菜 / 歌 / 剧的名字"></label>
   <label>备注<textarea id="it-note" rows="3" maxlength="400" placeholder="当时的小细节，想记住的话"></textarea></label>
   <label>日期<input id="it-date" type="date"></label>
-  <label>地点（可不写）<input id="it-place" maxlength="80" placeholder="例如：Delta 的蓝莓农场"></label>
-  <div class="loc-btns"><button type="button" class="btn small" id="it-geo-search">🔍 搜索定位</button><button type="button" class="btn small" id="it-geo-here">📍 用当前位置</button></div>
+  <label>地点（可不写）<input id="it-place" maxlength="80" autocomplete="off" placeholder="边打边搜，例如：Richmond Night Market"></label>
   <div id="it-geo-list"></div>
+  <div class="loc-btns"><button type="button" class="btn small" id="it-geo-here">📍 用当前位置</button></div>
   <div id="it-geo-state"></div>
   <div class="dlg-actions">
     <button class="btn danger small" id="it-del" hidden>删除</button>

@@ -296,6 +296,8 @@ main{position:relative;z-index:2;max-width:1100px;margin:0 auto;padding:84px 20p
 #it-geo-list{display:grid;gap:6px;font-size:13px}
 #it-geo-list:empty,#it-geo-state:empty{display:none}
 .geo-opt{text-align:left;font:inherit;font-size:13px;padding:8px 11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.geo-opt b{display:block;font-weight:600}
+.geo-opt small{display:block;color:var(--muted);font-size:12px}
 .geo-opt:hover{border-color:var(--accent)}
 #it-geo-state{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
 #it-geo-state a{color:var(--accent)}
