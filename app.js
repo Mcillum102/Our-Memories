@@ -120,7 +120,7 @@ function sortedPhotos(){return [...S.photos].sort((a,b)=>String(b.date||'').loca
 function quizSets(){return S.quiz.filter(q=>q.kind==='set').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
 function setQuestions(id){return S.quiz.filter(q=>q.kind!=='set'&&q.setId===id).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
 function sortedQuiz(){return setQuestions(Q.open);}
-const TX_DEFAULT={"quiz_title": "趣味问答", "quiz_subtitle": "点开一张封面，开始那一组问答。", "set_intro": "{n} 题 · 满分 {max}。四选一有 15 秒倒计时，答得越快分越高；猜数字拖滑块，越接近越高；填空写对拿满分；连对还有加成。", "start": "开始答题", "shuffle": "打乱顺序", "countdown": "3|2|1|GO", "progress": "第 {n} / {total} 题 · {type}", "type_mc": "四选一", "type_num": "猜数字", "type_text": "填空", "score": "得分 {score}", "streak": "连对 ×{streak}", "hint": "提示：{hint}", "submit": "就这个了", "text_placeholder": "写下你的答案", "text_empty": "先写点什么", "right": "答对了！", "wrong": "答错了", "timeup": "时间到", "text_wrong": "不对哦", "num_exact": "猜中了！", "num_close": "很接近！差 {diff}", "num_far": "差 {diff}", "mc_line": "正确答案：{answer}", "num_line": "答案是 {answer}，你选的是 {guess}。", "text_line": "正确答案：{answer}　你写的是：{guess}", "bonus": "（含连对加成 {bonus}）", "next": "下一题", "see_result": "看结果", "done": "答完了", "max_line": "满分 {max}（不含连对加成）", "again": "再来一次", "back": "回到题目列表"};
+const TX_DEFAULT={"quiz_title": "趣味问答", "quiz_subtitle": "点开一张封面，开始那一组问答。", "set_intro": "{n} 题 · 满分 {max}。四选一有 15 秒倒计时，答得越快分越高；猜数字拖滑块，越接近越高；填空写对拿满分；有提示的题可以点开看，但得分减半；连对还有加成。", "start": "开始答题", "shuffle": "打乱顺序", "countdown": "3|2|1|GO", "progress": "第 {n} / {total} 题 · {type}", "type_mc": "四选一", "type_num": "猜数字", "type_text": "填空", "score": "得分 {score}", "streak": "连对 ×{streak}", "hint": "提示：{hint}", "hint_btn": "💡 看提示（得分减半）", "hint_note": "（用了提示，得分减半）", "submit": "就这个了", "text_placeholder": "写下你的答案", "text_empty": "先写点什么", "right": "答对了！", "wrong": "答错了", "timeup": "时间到", "text_wrong": "不对哦", "num_exact": "猜中了！", "num_close": "很接近！差 {diff}", "num_far": "差 {diff}", "mc_line": "正确答案：{answer}", "num_line": "答案是 {answer}，你选的是 {guess}。", "text_line": "正确答案：{answer}　你写的是：{guess}", "bonus": "（含连对加成 {bonus}）", "next": "下一题", "see_result": "看结果", "done": "答完了", "max_line": "满分 {max}（不含连对加成）", "again": "再来一次", "back": "回到题目列表"};
 function tx(key,vars){
   const own=window.TEXTS&&typeof window.TEXTS[key]==='string'?window.TEXTS[key]:TX_DEFAULT[key];
   return String(own==null?key:own).replace(/\{(\w+)\}/g,(m,k)=>vars&&k in vars?vars[k]:m);
@@ -864,7 +864,7 @@ function drawSet(v,set){
     return h('div',{class:'qrow'},
       h('div',{class:'muted',style:'width:22px'},i+1),
       h('div',{class:'t'},h('div',{},h('span',{class:'qtype'},typeLabel(q)),q.q,q.sample?h('span',{class:'tag',style:'margin-left:8px'},'示例'):null),
-        h('small',{},q.type==='num'?'答案 '+q.answer+'（'+q.min+'–'+q.max+'）':q.type==='text'?'答案：'+textAnswers(q).join(' / ')+(q.hint?' · 提示：'+q.hint:'')+(q.photoId?' · 有照片':''):'答案：'+(q.options||[])[q.correct]+(q.photoId?' · 有照片':''))),
+        h('small',{},(q.type==='num'?'答案 '+q.answer+'（'+q.min+'–'+q.max+'）':q.type==='text'?'答案：'+textAnswers(q).join(' / '):'答案：'+(q.options||[])[q.correct])+(q.hint?' · 提示：'+q.hint:'')+(q.photoId?' · 有照片':''))),
       h('button',{class:'btn small',type:'button',onclick:()=>openQuiz(q)},'编辑'),del);
   })));
 }
@@ -910,8 +910,20 @@ async function startQuiz(){
   }
   drawQuiz();
 }
+function addHint(card,q){
+  if(!q.hint) return;
+  const box=h('div',{class:'qhint-wrap'});
+  const btn=h('button',{class:'qhint-btn',type:'button'},tx('hint_btn'));
+  btn.onclick=()=>{
+    if(Q.answered||Q.hintUsed) return;
+    Q.hintUsed=true;Snd.play('tick');
+    box.replaceChildren(h('div',{class:'qhint'},tx('hint',{hint:q.hint})));
+  };
+  box.append(btn);card.append(box);
+}
 function drawQuestion(v){
   stopTimer();
+  Q.hintUsed=false;
   const q=Q.list[Q.i];
   const scoreEl=h('span',{class:'qscore'},tx('score',{score:Q.score}));
   const headL=h('span',{},tx('progress',{n:Q.i+1,total:Q.list.length,type:typeLabel(q)}));
@@ -919,6 +931,7 @@ function drawQuestion(v){
   const card=h('div',{class:'qcard'},h('div',{class:'qhead'},headL,right),h('h2',{class:'qtext'},q.q));
   v.append(h('div',{class:'qwrap'},card));
   Q.answered=false;
+  addHint(card,q);
   if(q.type==='num'){
     const min=+q.min,max=+q.max,mid=Math.round((min+max)/2);
     const val=h('div',{class:'numval'},mid);
@@ -934,7 +947,6 @@ function drawQuestion(v){
       finishQ(card,scoreEl,right,q,pts,diff===0||pts>=500,diff===0?tx('num_exact'):(pts>=500?tx('num_close',{diff}):tx('num_far',{diff})),tx('num_line',{answer:q.answer,guess:g}));
     };
   }else if(q.type==='text'){
-    if(q.hint) card.append(h('div',{class:'qhint'},tx('hint',{hint:q.hint})));
     const inp=h('input',{type:'text',class:'qinput',placeholder:tx('text_placeholder'),autocomplete:'off',autocapitalize:'off',maxlength:'40','aria-label':'你的答案'});
     const go=h('button',{class:'btn primary big',type:'button'},tx('submit'));
     card.append(h('div',{class:'numbox'},inp,h('div',{style:'margin-top:16px'},go)));
@@ -976,6 +988,8 @@ function drawQuestion(v){
 }
 function finishQ(card,scoreEl,right,q,pts,good,head,line){
   head=(good?q.onRight:q.onWrong)||head;
+  card.querySelectorAll('.qhint-btn').forEach(b=>b.remove());
+  if(Q.hintUsed){ if(pts>0) pts=Math.round(pts/2); line+=tx('hint_note'); }
   Q.streak=good?Q.streak+1:0;
   const bonus=good&&pts>0?Math.min(Q.streak-1,4)*50:0;
   const gain=pts+bonus,before=Q.score;
@@ -1046,10 +1060,11 @@ $('#q-save').onclick=async()=>{
   const text=$('#q-text').value.trim();if(!text){toast('先写题目');return;}
   const data={q:text,reveal:$('#q-reveal').value.trim(),onRight:$('#q-onright').value.trim(),onWrong:$('#q-onwrong').value.trim(),photoId:QEphoto||null,setId:QE?QE.setId||Q.open:Q.open,createdAt:QE?QE.createdAt||Date.now():Date.now()};
   if(QE&&QE.sample) data.sample=true;
+  const hintTxt=$('#q-hint').value.trim();if(hintTxt) data.hint=hintTxt;
   if($('#q-type-text').checked){
     const answers=$('#q-answers').value.split(/[\/、,，]/).map(x=>x.trim()).filter(Boolean);
     if(!answers.length){toast('写一个正确答案');return;}
-    Object.assign(data,{type:'text',answers,hint:$('#q-hint').value.trim()});
+    Object.assign(data,{type:'text',answers});
   }else if($('#q-type-num').checked){
     const min=parseFloat($('#q-min').value),max=parseFloat($('#q-max').value),ans=parseFloat($('#q-ans').value);
     if(![min,max,ans].every(Number.isFinite)||min>=max){toast('最小值要小于最大值');return;}

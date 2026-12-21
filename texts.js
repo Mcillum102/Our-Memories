@@ -7,7 +7,7 @@ window.TEXTS = {
   /* 问答页面 */
   quiz_title: "趣味问答",
   quiz_subtitle: "点开一张封面，开始那一组问答。",
-  set_intro: "{n} 题 · 满分 {max}。四选一有 15 秒倒计时，答得越快分越高；猜数字拖滑块，越接近越高；填空写对拿满分；连对还有加成。",
+  set_intro: "{n} 题 · 满分 {max}。四选一有 15 秒倒计时，答得越快分越高；猜数字拖滑块，越接近越高；填空写对拿满分；有提示的题可以点开看，但得分减半；连对还有加成。",
   start: "开始答题",
   shuffle: "打乱顺序",
 
@@ -20,6 +20,8 @@ window.TEXTS = {
   score: "得分 {score}",
   streak: "连对 ×{streak}",
   hint: "提示：{hint}",
+  hint_btn: "💡 看提示（得分减半）",
+  hint_note: "（用了提示，得分减半）",
   submit: "就这个了",
   text_placeholder: "写下你的答案",
   text_empty: "先写点什么",

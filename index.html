@@ -119,7 +119,6 @@
   </div>
   <div id="q-txt" hidden>
     <label>正确答案（多种写法用 / 隔开）<input id="q-answers" maxlength="80" placeholder="例如：抱石攀岩 / 攀岩 / 抱石"></label>
-    <label>提示（可不写，答题时显示在题目下面）<input id="q-hint" maxlength="80" placeholder="例如：似乎更适合过年的时候送？"></label>
     <div class="muted" style="font-size:12px;margin-top:6px">忽略大小写、空格和标点；她写的内容里包含任何一种写法就算对。</div>
   </div>
   <div id="q-num" class="row2" hidden style="grid-template-columns:1fr 1fr 1fr">
@@ -127,6 +126,7 @@
     <label>最大值<input id="q-max" type="number" value="10"></label>
     <label>答案<input id="q-ans" type="number" value="5"></label>
   </div>
+  <label>提示（可不写；答题时点开才显示，用了提示得分减半）<input id="q-hint" maxlength="80" placeholder="例如：似乎是个春节礼物？"></label>
   <div class="row2">
     <label>答对时的话（可不写）<input id="q-onright" maxlength="60" placeholder="默认：答对了！"></label>
     <label>答错时的话（可不写）<input id="q-onwrong" maxlength="60" placeholder="默认：答错了"></label>
