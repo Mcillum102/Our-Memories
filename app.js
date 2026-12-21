@@ -777,13 +777,15 @@ $('#cat-save').onclick=async()=>{
   if(ok) $('#catDlg').close();
 };
 
-/* location: search as you type (Photon, OpenStreetMap data) or device position */
+/* location: suggestions while typing (Photon), an explicit backup search (Nominatim,
+   which forbids search-as-you-type) when Photon is unreachable, or device position */
 let ITgeo=null;
 const PHOTON='https://photon.komoot.io/';
 const HOME_BIAS='&lat=49.25&lon=-123.1'; /* rank results near Vancouver first */
 const r5=n=>Math.round(n*1e5)/1e5;
-const GEO={timer:0,ctl:null,last:'',label:''};
-function geoFetch(path,signal){return fetch(PHOTON+path,{referrerPolicy:'strict-origin',signal}).then(r=>{if(!r.ok) throw new Error('photon '+r.status);return r.json();});}
+const GEO={timer:0,ctl:null,last:'',label:'',down:false};
+const OSM='https://nominatim.openstreetmap.org/';
+function geoFetch(url,signal){return fetch(url,{referrerPolicy:'strict-origin',signal}).then(r=>{if(!r.ok) throw new Error('geo '+r.status);return r.json();});}
 function geoLabel(pr){
   const street=[pr.housenumber,pr.street].filter(Boolean).join(' ');
   const main=pr.name||street||pr.city||pr.state||pr.country||'';
@@ -805,28 +807,51 @@ async function geoSearch(){
   if(q===GEO.last) return;
   if(GEO.ctl) GEO.ctl.abort();
   const ctl=GEO.ctl=new AbortController();GEO.last=q;
+  const limit=setTimeout(()=>ctl.abort(),5000);
   try{
-    const res=await geoFetch('api/?limit=5'+HOME_BIAS+'&q='+encodeURIComponent(q),ctl.signal);
+    const res=await geoFetch(PHOTON+'api/?limit=5'+HOME_BIAS+'&q='+encodeURIComponent(q),ctl.signal);
     if(ctl!==GEO.ctl) return; /* a newer keystroke won */
-    const found=(res.features||[]).filter(f=>f.geometry&&f.geometry.coordinates);
-    if(!found.length){geoNote('没找到匹配的地点。只写名字也可以直接保存。');return;}
-    $('#it-geo-list').replaceChildren(...found.map(f=>{
-      const l=geoLabel(f.properties||{}),[lng,lat]=f.geometry.coordinates;
-      return h('button',{type:'button',class:'geo-opt',onclick:()=>{
-        const full=(l.town&&l.town!==l.main?l.main+', '+l.town:l.main).slice(0,80);
-        $('#it-place').value=full;ITgeo={lat:r5(lat),lng:r5(lng)};GEO.label=l.main;
-        geoReset();GEO.last=full;drawGeo();}},h('b',{},l.main),l.sub?h('small',{},l.sub):null);
-    }));
+    GEO.down=false;
+    geoList((res.features||[]).filter(f=>f.geometry&&f.geometry.coordinates).map(f=>{
+      const [lng,lat]=f.geometry.coordinates;return {...geoLabel(f.properties||{}),lat,lng};}));
   }catch(e){
-    if(e.name==='AbortError') return;
-    console.error(e);GEO.last='';geoNote('搜索没成功，稍后再试。只写名字也可以直接保存。');
+    if(ctl!==GEO.ctl) return;
+    console.error(e);GEO.down=true;GEO.last='';geoOffer();
+  }finally{clearTimeout(limit);}
+}
+function geoList(found){
+  if(!found.length){geoNote('没找到匹配的地点。只写名字也可以直接保存。');return;}
+  $('#it-geo-list').replaceChildren(...found.map(l=>h('button',{type:'button',class:'geo-opt',onclick:()=>{
+    const full=(l.town&&l.town!==l.main?l.main+', '+l.town:l.main).slice(0,80);
+    $('#it-place').value=full;ITgeo={lat:r5(l.lat),lng:r5(l.lng)};GEO.label=l.main;
+    geoReset();GEO.last=full;drawGeo();}},h('b',{},l.main),l.sub?h('small',{},l.sub):null)));
+}
+function geoOffer(){
+  $('#it-geo-list').replaceChildren(h('div',{class:'muted'},'实时联想暂时连不上。按回车或点下面搜一次，只写名字也可以直接保存。'),
+    h('button',{type:'button',class:'btn small',onclick:geoBackup},'🔍 搜索这个地点'));
+}
+async function geoBackup(){
+  const q=$('#it-place').value.trim();
+  if(q.length<2) return;
+  clearTimeout(GEO.timer);if(GEO.ctl) GEO.ctl.abort();
+  const ctl=GEO.ctl=new AbortController();geoNote('搜索中…');
+  try{
+    const res=await geoFetch(OSM+'search?format=jsonv2&limit=5&accept-language=zh-CN,en&viewbox=-123.4,49.4,-122.5,49.0&q='+encodeURIComponent(q),ctl.signal);
+    if(ctl!==GEO.ctl) return;
+    geoList(res.map(x=>{
+      const parts=String(x.display_name||'').split(',').map(t=>t.trim()).filter(Boolean);
+      const main=x.name||parts[0]||q;
+      return {main,sub:parts.filter(t=>t!==main).slice(0,4).join(', '),town:'',lat:+x.lat,lng:+x.lon};}));
+  }catch(e){
+    if(ctl!==GEO.ctl) return;
+    console.error(e);geoNote('搜索没成功，稍后再试。只写名字也可以直接保存。');
   }
 }
 function geoSoon(){clearTimeout(GEO.timer);GEO.timer=setTimeout(geoSearch,450);}
 /* don't search half-typed pinyin: wait for the input method to commit */
 $('#it-place').oninput=e=>{if(!e.isComposing) geoSoon();};
 $('#it-place').addEventListener('compositionend',geoSoon);
-$('#it-place').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!e.isComposing){clearTimeout(GEO.timer);GEO.last='';geoSearch();}}};
+$('#it-place').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!e.isComposing){clearTimeout(GEO.timer);GEO.last='';if(GEO.down) geoBackup();else geoSearch();}}};
 $('#it-geo-here').onclick=()=>{
   if(!navigator.geolocation){toast('这个浏览器不支持定位');return;}
   const btn=$('#it-geo-here');btn.disabled=true;
@@ -834,9 +859,9 @@ $('#it-geo-here').onclick=()=>{
     btn.disabled=false;
     ITgeo={lat:r5(pos.coords.latitude),lng:r5(pos.coords.longitude)};GEO.label='当前位置';geoReset();drawGeo();
     if(!$('#it-place').value.trim()){
-      try{const x=await geoFetch('reverse?lat='+ITgeo.lat+'&lon='+ITgeo.lng);
-        const l=geoLabel(((x.features||[])[0]||{}).properties||{});
-        if(l.main&&!$('#it-place').value.trim()) $('#it-place').value=(l.town&&l.town!==l.main?l.main+', '+l.town:l.main).slice(0,80);}catch(e){console.error(e);}
+      try{const x=await geoFetch(OSM+'reverse?format=jsonv2&accept-language=zh-CN,en&lat='+ITgeo.lat+'&lon='+ITgeo.lng);
+        const name=x.name||String(x.display_name||'').split(',').slice(0,2).join(',');
+        if(name&&!$('#it-place').value.trim()) $('#it-place').value=name.slice(0,80);}catch(e){console.error(e);}
     }
   },()=>{btn.disabled=false;toast('没拿到定位，检查一下浏览器的定位权限');},{enableHighAccuracy:true,timeout:10000});
 };
