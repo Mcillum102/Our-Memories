@@ -478,7 +478,8 @@ function renderAlbum(anim){
     ys.length?h('div',{class:'chips'},
       h('button',{class:'chip'+(S.albumYear==='all'?' on':''),type:'button',onclick:()=>{S.albumYear='all';renderAlbum(false);}},'全部 '+all.length),
       ys.map(y=>h('button',{class:'chip'+(S.albumYear===y?' on':''),type:'button',onclick:()=>{S.albumYear=y;renderAlbum(false);}},y+' · '+all.filter(p=>yearOf(p)===y).length))):null,
-    S.dbState==='ok'&&!S.assets?h('span',{class:'upload-note'},'上传照片需要编辑者权限'):null));
+    S.dbState==='ok'&&!S.assets?h('span',{class:'upload-note'},'上传照片需要编辑者权限'):null,
+    canUp?h('span',{class:'upload-note drag-hint'},'也可以把照片直接拖进来'):null));
   if(!list.length){
     v.append(h('div',{class:'empty rv'},tag?'这个活动还没有照片。点「上传照片」直接传进来'+(all.length?'，或者「从相册里挑」已经传过的。':'。'):'还没有照片。点上面的「上传照片」，可以一次选很多张。',
       h('div',{class:'upload-note',style:'margin-top:8px'},'照片会先压缩到最长边 2000 像素再存，省空间；不适合放大视频。')));
@@ -544,12 +545,14 @@ async function prepImage(file){
   if(/^image\/(jpeg|png|webp|gif)$/.test(file.type)) return {blob:file,w:0,h:0};
   throw {code:'unsupported_type',message:'「'+file.name+'」这种格式浏览器读不了（iPhone 的 HEIC 请先导出成 JPG）'};
 }
-async function uploadFiles(files){
+async function uploadFiles(files,tagId){
   if(!files.length||!S.assets||!S.db) return;
-  const tag=S.albumItem?itemById(S.albumItem):null;
+  if(S.uploading){toast('上一批还在传，等一下');return;}
+  const tag=itemById(tagId!==undefined?tagId:S.albumItem)||null;
+  const quiet=S.view==='album'&&!$('#memDlg').open; /* the album button already shows progress */
   let ok=0;
   for(let i=0;i<files.length;i++){
-    S.uploading='上传中 '+(i+1)+' / '+files.length+'…';renderAlbum(false);
+    S.uploading='上传中 '+(i+1)+' / '+files.length+'…';renderAlbum(false);if(!quiet) toast(S.uploading);
     try{
       const f=files[i];
       const {blob,w,h:hh}=await prepImage(f);
@@ -562,6 +565,42 @@ async function uploadFiles(files){
   S.uploading='';renderAlbum(false);
   if(ok){toast('已上传 '+ok+' 张照片');Snd.play('ok');FX.confetti(innerWidth/2,innerHeight*.45,70);}
 }
+
+/* drag photos from the computer onto the page: they join whatever is open (a memory or its album) */
+const DZ={hide:0,internal:false};
+const dzHas=e=>!DZ.internal&&!!e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
+function dzTarget(){
+  if($$('dialog[open]').some(d=>d.id!=='memDlg')) return null;
+  const id=$('#memDlg').open?MEM.id:S.view==='album'?S.albumItem:null;
+  return {id:id&&itemById(id)?id:null};
+}
+function dzHide(){clearTimeout(DZ.hide);const z=$('#dropzone');if(z.matches('.on')){z.classList.remove('on');if(z.hidePopover) z.hidePopover();}}
+function dzShow(t){
+  const z=$('#dropzone'),it=t.id?itemById(t.id):null;
+  $('#dropzone-text').textContent=it?'松手上传到「'+(it.title||'这条回忆')+'」':'松手上传到相册';
+  if(!z.matches('.on')){z.classList.add('on');if(z.showPopover) z.showPopover();} /* top layer, so it also covers the popup */
+  clearTimeout(DZ.hide);DZ.hide=setTimeout(dzHide,200); /* dragover repeats while the file is over the page */
+}
+/* dragging a photo already on the page also reports "Files": ignore those */
+document.addEventListener('dragstart',()=>{DZ.internal=true;});
+document.addEventListener('dragend',()=>{DZ.internal=false;});
+['dragenter','dragover'].forEach(n=>window.addEventListener(n,e=>{
+  if(!dzHas(e)) return;
+  e.preventDefault();
+  const t=S.assets&&S.db?dzTarget():null;
+  e.dataTransfer.dropEffect=t?'copy':'none';
+  if(t) dzShow(t);
+}));
+window.addEventListener('drop',e=>{
+  if(!dzHas(e)) return;
+  e.preventDefault();dzHide(); /* never let the browser open the file instead */
+  const t=S.assets&&S.db?dzTarget():null;
+  if(!t) return;
+  const all=[...e.dataTransfer.files],files=all.filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|gif|webp|heic|heif|bmp)$/i.test(f.name));
+  if(!files.length){toast('这里只能拖照片');return;}
+  if(!$('#memDlg').open&&S.view!=='album') location.hash='#album';
+  uploadFiles(files,t.id);
+});
 
 /* lightbox */
 const LB={list:[],i:0,cat:null,busy:false};
