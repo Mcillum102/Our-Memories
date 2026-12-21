@@ -476,7 +476,7 @@ function renderAlbum(anim){
       ys.map(y=>h('button',{class:'chip'+(S.albumYear===y?' on':''),type:'button',onclick:()=>{S.albumYear=y;renderAlbum(false);}},y+' · '+all.filter(p=>yearOf(p)===y).length))):null,
     S.dbState==='ok'&&!S.assets?h('span',{class:'upload-note'},'上传照片需要编辑者权限'):null));
   if(!list.length){
-    v.append(h('div',{class:'empty rv'},tag?'这个活动还没有照片。点「上传照片」直接传进来，或者「从相册里挑」已经传过的。':'还没有照片。点上面的「上传照片」，可以一次选很多张。',
+    v.append(h('div',{class:'empty rv'},tag?'这个活动还没有照片。点「上传照片」直接传进来'+(all.length?'，或者「从相册里挑」已经传过的。':'。'):'还没有照片。点上面的「上传照片」，可以一次选很多张。',
       h('div',{class:'upload-note',style:'margin-top:8px'},'照片会先压缩到最长边 2000 像素再存，省空间；不适合放大视频。')));
     reveal(v);return;
   }
