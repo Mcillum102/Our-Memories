@@ -40,7 +40,7 @@ function center(el){const r=el.getBoundingClientRect();return [r.left+r.width/2,
 /* ---------- constants & state ---------- */
 const CUR_YEAR=new Date().getFullYear();
 const DEFAULT_CATS=['去过的地方','吃的东西','听的歌','看的剧'];
-const MC_SECONDS=15;
+const MC_SECONDS=60;
 const S={db:null,assets:null,sample:null,sampleImg:false,dbState:'connecting',photos:[],items:[],quiz:[],notes:[],wishes:[],settings:{},loaded:{},
   view:'home',albumYear:'all',albumMode:'wall',recapYear:CUR_YEAR,slow:false,uploading:'',
   theme:'day',themeMode:Pref.get('theme','auto'),fxOn:Pref.get('fx',!REDUCE)};
@@ -120,7 +120,7 @@ function sortedPhotos(){return [...S.photos].sort((a,b)=>String(b.date||'').loca
 function quizSets(){return S.quiz.filter(q=>q.kind==='set').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
 function setQuestions(id){return S.quiz.filter(q=>q.kind!=='set'&&q.setId===id).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
 function sortedQuiz(){return setQuestions(Q.open);}
-const TX_DEFAULT={"quiz_title": "趣味问答", "quiz_subtitle": "点开一张封面，开始那一组问答。", "set_intro": "{n} 题 · 满分 {max}。四选一有 15 秒倒计时，答得越快分越高；猜数字拖滑块，越接近越高；填空写对拿满分；有提示的题可以点开看，但得分减半；连对还有加成。", "start": "开始答题", "shuffle": "打乱顺序", "countdown": "3|2|1|GO", "progress": "第 {n} / {total} 题 · {type}", "type_mc": "四选一", "type_num": "猜数字", "type_text": "填空", "score": "得分 {score}", "streak": "连对 ×{streak}", "hint": "提示：{hint}", "hint_btn": "💡 看提示（得分减半）", "hint_note": "（用了提示，得分减半）", "submit": "就这个了", "text_placeholder": "写下你的答案", "text_empty": "先写点什么", "right": "答对了！", "wrong": "答错了", "timeup": "时间到", "text_wrong": "不对哦", "num_exact": "猜中了！", "num_close": "很接近！差 {diff}", "num_far": "差 {diff}", "mc_line": "正确答案：{answer}", "num_line": "答案是 {answer}，你选的是 {guess}。", "text_line": "正确答案：{answer}　你写的是：{guess}", "bonus": "（含连对加成 {bonus}）", "next": "下一题", "see_result": "看结果", "done": "答完了", "max_line": "满分 {max}（不含连对加成）", "again": "再来一次", "back": "回到题目列表"};
+const TX_DEFAULT={"quiz_title": "趣味问答", "quiz_subtitle": "点开一张封面，开始那一组问答。", "set_intro": "{n} 题 · 满分 {max}。四选一有 1 分钟倒计时，答得越快分越高；猜数字拖滑块，越接近越高；填空写对拿满分；有提示的题可以点开看，但得分减半；连对还有加成。", "start": "开始答题", "shuffle": "打乱顺序", "countdown": "3|2|1|GO", "progress": "第 {n} / {total} 题 · {type}", "type_mc": "四选一", "type_num": "猜数字", "type_text": "填空", "score": "得分 {score}", "streak": "连对 ×{streak}", "hint": "提示：{hint}", "hint_btn": "💡 看提示（得分减半）", "hint_note": "（用了提示，得分减半）", "submit": "就这个了", "text_placeholder": "写下你的答案", "text_empty": "先写点什么", "right": "答对了！", "wrong": "答错了", "timeup": "时间到", "text_wrong": "不对哦", "num_exact": "猜中了！", "num_close": "很接近！差 {diff}", "num_far": "差 {diff}", "mc_line": "正确答案：{answer}", "num_line": "答案是 {answer}，你选的是 {guess}。", "text_line": "正确答案：{answer}　你写的是：{guess}", "bonus": "（含连对加成 {bonus}）", "next": "下一题", "see_result": "看结果", "done": "答完了", "max_line": "满分 {max}（不含连对加成）", "again": "再来一次", "back": "回到题目列表"};
 function tx(key,vars){
   const own=window.TEXTS&&typeof window.TEXTS[key]==='string'?window.TEXTS[key]:TX_DEFAULT[key];
   return String(own==null?key:own).replace(/\{(\w+)\}/g,(m,k)=>vars&&k in vars?vars[k]:m);
@@ -980,7 +980,7 @@ function drawQuestion(v){
     Q.timer=setInterval(()=>{
       const rem=Math.max(0,MC_SECONDS-(performance.now()-Q.t0)/1000);
       bar.style.width=(rem/MC_SECONDS*100)+'%';
-      bar.style.background=rem>8?'var(--ok)':rem>4?'var(--gold)':'var(--bad)';
+      bar.style.background=rem>MC_SECONDS*.5?'var(--ok)':rem>MC_SECONDS*.25?'var(--gold)':'var(--bad)';
       secs.textContent=Math.ceil(rem)+'s';
       if(rem<=0) answerMC(-1);
     },100);
