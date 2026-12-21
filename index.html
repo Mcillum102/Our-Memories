@@ -77,7 +77,6 @@
   <label>日期<input id="it-date" type="date"></label>
   <label>地点（可不写）<input id="it-place" maxlength="80" autocomplete="off" placeholder="店名 / 地名，例如：Richmond Night Market"></label>
   <div id="it-geo-list"></div>
-  <div class="loc-btns"><button type="button" class="btn small" id="it-geo-here">📍 用当前位置</button></div>
   <div id="it-geo-state"></div>
   <div class="dlg-actions">
     <button class="btn danger small" id="it-del" hidden>删除</button>
@@ -197,7 +196,7 @@
   <label>标题<input id="site-title" maxlength="24"></label>
   <label>副标题<textarea id="site-sub" rows="2" maxlength="120"></textarea></label>
   <label>我们的故事从哪天开始（可选，首页会显示天数）<input id="site-since" type="date"></label>
-  <label>Google Maps API key（可选，填了地点就能边打边搜）<input id="site-gmaps" type="password" autocomplete="off" spellcheck="false"></label>
+  <label>Google Maps API key（地点搜索和地图要用）<input id="site-gmaps" type="password" autocomplete="off" spellcheck="false"></label>
   <p class="muted" style="margin:0;font-size:12px"><span id="site-who"></span> <button class="edit-link" id="site-logout" type="button">退出登录</button></p>
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="site-cancel">取消</button><button class="btn primary" id="site-save">保存</button></div>
 </div></dialog>
