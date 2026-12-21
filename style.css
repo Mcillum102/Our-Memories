@@ -354,7 +354,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:36px}
 .qset{display:flex;flex-direction:column;text-align:left;padding:0;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:var(--glass);color:var(--ink);cursor:pointer;backdrop-filter:blur(8px);box-shadow:var(--shadow);font:inherit;transition:transform .35s cubic-bezier(.3,1.5,.5,1),box-shadow .3s;animation:optin .5s both;animation-delay:calc(var(--i,0)*70ms)}
 .qset:hover{transform:translateY(-8px) rotate(-.8deg) scale(1.02)}
 .qset:active{transform:scale(.97)}
-.qs-cover{position:relative;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;font-size:56px;overflow:hidden;background:linear-gradient(135deg,hsl(var(--hue),70%,62%),hsl(calc(var(--hue) + 40),68%,44%))}
+.qs-cover{position:relative;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;font-size:56px;overflow:hidden;background:linear-gradient(135deg,hsl(var(--hue),70%,62%),hsl(calc(var(--hue) + 40),68%,44%))}
 .qs-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .qs-emoji{position:relative;filter:drop-shadow(0 4px 10px rgba(0,0,0,.3))}
 .qs-cover.hasimg .qs-emoji{position:absolute;right:10px;bottom:8px;font-size:26px}

@@ -808,10 +808,10 @@ function drawQuiz(){
 function setCover(s,big){
   const hue=[...String(s.id||s.title||'x')].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7);
   const p=s.coverPhotoId?S.photos.find(x=>x.id===s.coverPhotoId):null;
-  const src=p?blobUrl(p.assetId):'';
+  const src=p?blobUrl(p.assetId):(s.coverUrl||'');
   const box=h('div',{class:'qs-cover'+(src?' hasimg':''),style:'--hue:'+hue});
   if(src) box.append(h('img',{src,alt:'',loading:'lazy'}));
-  box.append(h('span',{class:'qs-emoji'},s.emoji||'🎈'));
+  if(!(src&&!p)) box.append(h('span',{class:'qs-emoji'},s.emoji||'🎈'));
   return box;
 }
 function drawGrid(v){
@@ -889,6 +889,7 @@ $('#qs-cancel').onclick=()=>$('#qsetDlg').close();
 $('#qs-save').onclick=async()=>{
   const title=$('#qs-title').value.trim();if(!title){toast('先起个名字');return;}
   const data={kind:'set',title,desc:$('#qs-desc').value.trim(),emoji:$('#qs-emoji').value.trim()||'🎈',coverPhotoId:QScover||null,createdAt:QSE?QSE.createdAt||Date.now():Date.now()};
+  if(QSE&&QSE.coverUrl) data.coverUrl=QSE.coverUrl;
   if(QSE&&QSE.sample) data.sample=true;
   const ok=await run(()=>QSE?S.db.doc('quiz/'+QSE.id).set(data):S.db.collection('quiz').add(data),'已保存');
   if(ok) $('#qsetDlg').close();
