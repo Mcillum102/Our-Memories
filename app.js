@@ -42,7 +42,7 @@ const CUR_YEAR=new Date().getFullYear();
 const DEFAULT_CATS=['我们的经历','吃的东西','听的歌','看的剧'];
 const MC_SECONDS=60;
 const S={db:null,assets:null,sample:null,sampleImg:false,dbState:'connecting',photos:[],items:[],quiz:[],notes:[],wishes:[],settings:{},loaded:{},
-  view:'home',albumItem:null,albumYear:'all',albumMode:'wall',recapYear:CUR_YEAR,slow:false,uploading:'',
+  view:'home',albumItem:null,albumYear:'all',albumMode:'wall',recapYear:CUR_YEAR,slow:false,uploading:'',sel:null,
   theme:'day',themeMode:Pref.get('theme','auto'),fxOn:Pref.get('fx',!REDUCE)};
 
 /* ---------- small helpers ---------- */
@@ -115,7 +115,8 @@ function reveal(root){
 function mount(id,anim){const v=$('#'+id);v.classList.toggle('still',!anim);v.replaceChildren();return v;}
 
 /* ---------- derived data ---------- */
-function sortedPhotos(){return [...S.photos].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.createdAt||0)-(a.createdAt||0));}
+const takenKey=p=>String(p.date||'')+' '+String(p.time||'');
+function sortedPhotos(){return [...S.photos].sort((a,b)=>takenKey(b).localeCompare(takenKey(a))||(b.createdAt||0)-(a.createdAt||0));}
 /* a quiz set (题集) is a quiz doc with kind:'set'; its questions carry setId */
 function quizSets(){return S.quiz.filter(q=>q.kind==='set').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
 function setQuestions(id){return S.quiz.filter(q=>q.kind!=='set'&&q.setId===id).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
@@ -228,8 +229,11 @@ function polaroid(p,list,opts){
     src?h('img',{src,alt:p.caption||'',loading:'lazy',draggable:'false'}):null,
     h('span',{class:'pcap'},p.caption||p.place||fmtFull(p.date)||''),
     opts.badge?h('span',{class:'onyr'},opts.badge):null,
-    photoTag(p));
-  if(opts.drag) dragify(el,()=>openLB(p.id,list));
+    opts.pick?h('span',{class:'pick','aria-hidden':'true'},'✓'):photoTag(p));
+  if(opts.pick){
+    const paint=()=>{const on=opts.pick.has(p.id);el.classList.toggle('sel',on);el.setAttribute('aria-pressed',String(on));};
+    paint();el.addEventListener('click',()=>{if(opts.pick.has(p.id))opts.pick.delete(p.id);else opts.pick.add(p.id);paint();drawSelBar();});
+  }else if(opts.drag) dragify(el,()=>openLB(p.id,list));
   else el.addEventListener('click',()=>openLB(p.id,list));
   return el;
 }
@@ -472,6 +476,7 @@ function renderAlbum(anim){
     h('label',{class:'btn primary'+(canUp?'':' disabled'),for:'file-in'},S.uploading||'上传照片'),fileIn,
     tag&&all.length?h('button',{class:'btn',type:'button',onclick:()=>openTagPick(tag)},'从相册里挑'):null,
     list.length?h('button',{class:'btn',type:'button',onclick:()=>openShow(list)},'▶ 放映'):null,
+    list.length?h('button',{class:'btn'+(S.sel?' primary':''),type:'button',onclick:()=>{S.sel=S.sel?null:new Set();renderAlbum(false);}},S.sel?'完成':'☑ 多选'):null,
     all.length?h('div',{class:'segmini'},
       h('button',{class:S.albumMode==='wall'?'on':'',type:'button',onclick:()=>{S.albumMode='wall';renderAlbum(false);}},'相册墙'),
       h('button',{class:S.albumMode==='tl'?'on':'',type:'button',onclick:()=>{S.albumMode='tl';renderAlbum(false);}},'时间轴')):null,
@@ -491,13 +496,74 @@ function renderAlbum(anim){
     v.append(h('div',{class:'tl'},[...groups.entries()].map(([key,ps])=>{
       const [yy,mm]=key.split('-');
       return h('div',{class:'tl-group rv'},h('i',{class:'tl-dot'}),h('h3',{},yy+' 年'+(mm?(+mm)+' 月':'')+'  ',h('span',{class:'muted',style:'font-size:14px;font-family:inherit'},ps.length+' 张')),
-        h('div',{class:'tl-grid'},ps.map(p=>polaroid(p,list,{sm:true,sq:true}))));
+        h('div',{class:'tl-grid'},ps.map(p=>polaroid(p,list,{sm:true,sq:true,pick:S.sel}))));
     })));
   }else{
-    v.append(h('div',{class:'masonry'},list.map((p,i)=>{const el=polaroid(p,list);el.classList.add('rv');el.style.setProperty('--d',String(i%6));return el;})));
+    v.append(h('div',{class:'masonry'},list.map((p,i)=>{const el=polaroid(p,list,{pick:S.sel});el.classList.add('rv');el.style.setProperty('--d',String(i%6));return el;})));
   }
+  if(S.sel){v.append(h('div',{class:'selbar',id:'selbar'}));drawSelBar(list);}
   reveal(v);
 }
+/* multi-select: tag or re-date many photos at once */
+let selList=[];
+const selected=()=>S.sel?S.photos.filter(p=>S.sel.has(p.id)):[];
+function drawSelBar(list){
+  if(list) selList=list;
+  const bar=$('#selbar');if(!bar||!S.sel) return;
+  const n=selected().length,all=selList.length&&selList.every(p=>S.sel.has(p.id));
+  bar.replaceChildren(h('b',{},'已选 '+n+' 张'),
+    h('button',{class:'btn small',type:'button',onclick:()=>{selList.forEach(p=>all?S.sel.delete(p.id):S.sel.add(p.id));renderAlbum(false);}},all?'全不选':'全选'),
+    h('button',{class:'btn small primary',type:'button',disabled:!n,onclick:openBulkTag},'加标签'),
+    h('button',{class:'btn small primary',type:'button',disabled:!n,onclick:openBulkDate},'改时间'));
+}
+/* a photo put under an existing tag takes that entry's date and place (blank ones change nothing) */
+function tagFill(id){const it=itemById(id);return {...(it&&it.date?{date:it.date}:{}),...(it&&it.place?{place:it.place}:{})};}
+async function patchPhotos(photos,patchFor,done){
+  return run(async()=>{
+    for(const p of photos){const patch=patchFor(p);await S.db.doc('photos/'+p.id).update(patch);Object.assign(p,patch);}
+  },done);
+}
+const BT={cat:null,busy:false};
+function openBulkTag(){BT.cat=cats()[0];$('#bt-new').value='';drawBulkTag();$('#bulkTagDlg').showModal();}
+function drawBulkTag(){
+  $('#bt-h').textContent='给 '+selected().length+' 张照片加标签';
+  $('#bt-cats').replaceChildren(...cats().map(c=>h('button',{type:'button',class:'chip'+(BT.cat===c?' on':''),'aria-pressed':String(BT.cat===c),onclick:()=>{BT.cat=c;drawBulkTag();}},c)));
+  const have=S.items.filter(i=>i.category===BT.cat);
+  $('#bt-tags').replaceChildren(...(have.length?have.map(i=>h('button',{type:'button',class:'tagopt',onclick:()=>bulkTag(i.title,i.id)},'# '+i.title)):[h('span',{class:'muted'},'这个分类还没有标签，下面写一个新的')]));
+}
+async function bulkTag(title,id){
+  title=String(title||'').trim();
+  const photos=selected();
+  if(!id&&!title){toast('先写标签名');return;}
+  if(BT.busy||!photos.length) return;BT.busy=true;
+  try{
+    if(!id){const same=S.items.find(i=>i.category===BT.cat&&(i.title||'').trim()===title);id=same&&same.id;}
+    const isNew=!id; /* a new tag is made from these photos, so they keep their own dates */
+    if(!id){
+      const first=[...photos].sort((a,b)=>takenKey(a).localeCompare(takenKey(b)))[0];
+      const data={category:BT.cat,title,note:'',date:first.date||isoDate(new Date()),place:first.place||'',createdAt:Date.now()};
+      if(!await run(async()=>{id=(await S.db.collection('items').add(data)).id;})) return;
+      if(!itemById(id)) S.items=[...S.items,{id,...data}];
+    }
+    if(await patchPhotos(photos,p=>({itemIds:[...new Set([...(p.itemIds||[]),id])],...(isNew?{}:tagFill(id))}),'已给 '+photos.length+' 张加上标签')){
+      $('#bulkTagDlg').close();renderAlbum(false);}
+  }finally{BT.busy=false;}
+}
+$('#bt-add').onclick=()=>bulkTag($('#bt-new').value);
+$('#bt-new').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();bulkTag(e.target.value);}};
+$('#bt-cancel').onclick=()=>$('#bulkTagDlg').close();
+function openBulkDate(){
+  const photos=selected(),first=photos[0]||{};
+  $('#bd-h').textContent='改 '+photos.length+' 张照片的拍摄时间';
+  $('#bd-date').value=first.date||isoDate(new Date());$('#bd-time').value='';
+  $('#bulkDateDlg').showModal();
+}
+$('#bd-cancel').onclick=()=>$('#bulkDateDlg').close();
+$('#bd-save').onclick=async()=>{
+  const date=$('#bd-date').value,time=$('#bd-time').value,photos=selected();
+  if(!date){toast('选一个日期');return;}
+  if(await patchPhotos(photos,()=>time?{date,time}:{date},'已改 '+photos.length+' 张的时间')){$('#bulkDateDlg').close();renderAlbum(false);}
+};
 const hasMap=it=>!!gmKey()&&(!!it.placeId||(it.lat!=null&&it.lng!=null));
 function mapFrame(it){
   const f=h('iframe',{class:'mapframe',title:'地图',loading:'lazy',referrerpolicy:'strict-origin-when-cross-origin'});
@@ -526,11 +592,39 @@ $('#tag-save').onclick=async()=>{
   const ok=await run(async()=>{
     for(const p of changed){
       const itemIds=TP.sel.has(p.id)?[...(p.itemIds||[]),id]:(p.itemIds||[]).filter(x=>x!==id);
-      await S.db.doc('photos/'+p.id).update({itemIds});p.itemIds=itemIds;
+      const patch={itemIds,...(TP.sel.has(p.id)?tagFill(id):{})};
+      await S.db.doc('photos/'+p.id).update(patch);Object.assign(p,patch);
     }
   },'已保存');
   if(ok){$('#tagDlg').close();if(S.view==='album') renderAlbum(false);}
 };
+/* when the shot was taken, read from a JPEG's EXIF before re-encoding drops it */
+async function exifTaken(file){
+  try{
+    const v=new DataView(await file.slice(0,262144).arrayBuffer());
+    if(v.getUint16(0)!==0xFFD8) return null;
+    for(let o=2;o+4<v.byteLength;){
+      const marker=v.getUint16(o),len=v.getUint16(o+2);
+      if(marker===0xFFE1&&v.getUint32(o+4)===0x45786966){
+        const t=o+10,le=v.getUint16(t)===0x4949,u16=a=>v.getUint16(a,le),u32=a=>v.getUint32(a,le);
+        const find=(ifd,tag)=>{for(let i=0,n=u16(ifd);i<n;i++){const e=ifd+2+i*12;if(u16(e)===tag) return e;}return 0;};
+        const text=e=>{let r='';const at=t+u32(e+8);for(let i=0;i<19;i++) r+=String.fromCharCode(v.getUint8(at+i));return r;};
+        const ifd0=t+u32(t+4),ex=find(ifd0,0x8769);
+        const hit=(ex&&find(t+u32(ex+8),0x9003))||find(ifd0,0x0132);
+        const m=hit&&/^(\d{4}):(\d\d):(\d\d) (\d\d:\d\d)/.exec(text(hit));
+        return m&&m[1]>'1970'?{date:m[1]+'-'+m[2]+'-'+m[3],time:m[4]}:null;
+      }
+      if((marker&0xFF00)!==0xFF00||marker===0xFFDA) break;
+      o+=2+len;
+    }
+  }catch(e){}
+  return null;
+}
+function takenAt(file,exif){
+  if(exif) return exif;
+  const d=file.lastModified?new Date(file.lastModified):new Date();
+  return {date:isoDate(d),time:String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')};
+}
 async function prepImage(file){
   try{
     const bmp=await createImageBitmap(file,{imageOrientation:'from-image'});
@@ -545,20 +639,71 @@ async function prepImage(file){
   if(/^image\/(jpeg|png|webp|gif)$/.test(file.type)) return {blob:file,w:0,h:0};
   throw {code:'unsupported_type',message:'「'+file.name+'」这种格式浏览器读不了（iPhone 的 HEIC 请先导出成 JPG）'};
 }
-async function uploadFiles(files,tagId){
+/* one photo goes straight up; a batch asks first so it can be tagged in one go */
+function uploadFiles(files,tagId){
   if(!files.length||!S.assets||!S.db) return;
   if(S.uploading){toast('上一批还在传，等一下');return;}
-  const tag=itemById(tagId!==undefined?tagId:S.albumItem)||null;
+  const id=tagId!==undefined?tagId:S.albumItem;
+  if(files.length>1) openUpload(files,id); else runUpload(files,id);
+}
+const UL={files:[],urls:[],tag:null,cat:null,busy:false};
+function openUpload(files,tagId){
+  if($('#ulDlg').open) return;
+  const it=tagId?itemById(tagId):null;
+  UL.files=files;UL.tag=it?it.id:null;UL.cat=it?it.category:cats()[0];
+  UL.urls=files.map(f=>URL.createObjectURL(f));
+  $('#ul-h').textContent='上传 '+files.length+' 张照片';
+  $('#ul-grid').replaceChildren(...UL.urls.map((u,i)=>h('span',{},h('img',{src:u,alt:files[i].name,loading:'lazy'}))));
+  $('#ul-new').value='';$('#ul-save').textContent='上传 '+files.length+' 张';
+  drawUpload();$('#ulDlg').showModal();
+}
+function drawUpload(){
+  $('#ul-cats').replaceChildren(...cats().map(c=>h('button',{type:'button',class:'chip'+(UL.cat===c?' on':''),'aria-pressed':String(UL.cat===c),onclick:()=>{UL.cat=c;drawUpload();}},c)));
+  const have=S.items.filter(i=>i.category===UL.cat);
+  $('#ul-tags').replaceChildren(...have.map(i=>h('button',{type:'button',class:'chip tagopt'+(UL.tag===i.id?' on':''),'aria-pressed':String(UL.tag===i.id),
+    onclick:()=>{UL.tag=UL.tag===i.id?null:i.id;$('#ul-new').value='';drawUpload();}},'# '+i.title)));
+  const it=UL.tag?itemById(UL.tag):null,name=$('#ul-new').value.trim();
+  $('#ul-note').textContent=name?'全部加上新标签「'+name+'」':it?'全部加上「'+it.title+'」，日期和地点跟标签一致':'不加标签（之后也能在相册里多选再加）';
+}
+$('#ul-new').oninput=()=>{if($('#ul-new').value.trim()) UL.tag=null;drawUpload();};
+$('#ul-new').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();}};
+$('#ul-cancel').onclick=()=>$('#ulDlg').close();
+$('#ulDlg').addEventListener('close',()=>{UL.urls.forEach(u=>URL.revokeObjectURL(u));UL.urls=[];$('#ul-grid').replaceChildren();});
+$('#ul-save').onclick=async()=>{
+  if(UL.busy) return;UL.busy=true;
+  try{
+    const files=UL.files,name=$('#ul-new').value.trim();
+    let id=UL.tag,isNew=false;
+    if(name){
+      const same=S.items.find(i=>i.category===UL.cat&&(i.title||'').trim()===name);
+      id=same&&same.id;
+      if(!id){ /* dated by the earliest shot; each photo keeps its own date */
+        const times=await Promise.all(files.map(async f=>takenAt(f,await exifTaken(f))));
+        const date=times.map(t=>t.date).sort()[0];
+        const data={category:UL.cat,title:name,note:'',date,place:'',createdAt:Date.now()};
+        if(!await run(async()=>{id=(await S.db.collection('items').add(data)).id;})) return;
+        if(!itemById(id)) S.items=[...S.items,{id,...data}];
+        isNew=true;
+      }
+    }
+    $('#ulDlg').close();
+    runUpload(files,id||null,isNew);
+  }finally{UL.busy=false;}
+};
+async function runUpload(files,tagId,keepDates){
+  if(S.uploading){toast('上一批还在传，等一下');return;}
+  const tag=tagId?itemById(tagId)||null:null;
   const quiet=S.view==='album'&&!$('#memDlg').open; /* the album button already shows progress */
   let ok=0;
   for(let i=0;i<files.length;i++){
     S.uploading='上传中 '+(i+1)+' / '+files.length+'…';renderAlbum(false);if(!quiet) toast(S.uploading);
     try{
       const f=files[i];
+      const when=takenAt(f,await exifTaken(f));
       const {blob,w,h:hh}=await prepImage(f);
       const up=await S.assets.upload(blob);
       await S.db.collection('photos').add({assetId:up.id,caption:'',place:tag&&tag.place||'',itemIds:tag?[tag.id]:[],w,h:hh,
-        date:isoDate(f.lastModified?new Date(f.lastModified):new Date()),createdAt:Date.now()+i});
+        date:!keepDates&&tag&&tag.date||when.date,time:when.time,createdAt:Date.now()+i});
       ok++;
     }catch(e){console.error(e);toast(errMsg(e));}
   }
@@ -652,10 +797,16 @@ async function newTag(p,category,title){
   }finally{LB.busy=false;}
 }
 async function setTags(p,itemIds){
-  if(await run(()=>S.db.doc('photos/'+p.id).update({itemIds}),'标签已保存')){
+  const before=(S.photos.find(x=>x.id===p.id)||p).itemIds||[];
+  const patch=Object.assign({itemIds},...itemIds.filter(id=>!before.includes(id)).map(tagFill));
+  if(await run(()=>S.db.doc('photos/'+p.id).update(patch),'标签已保存')){
     const cur=S.photos.find(x=>x.id===p.id)||p;
-    p.itemIds=cur.itemIds=itemIds;
-    const shown=LB.list[LB.i];if(shown&&shown.id===p.id) drawLbTags(cur);
+    Object.assign(p,patch);Object.assign(cur,patch);
+    const shown=LB.list[LB.i];if(shown&&shown.id===p.id){
+      Object.assign(shown,patch);drawLbTags(cur);
+      if(patch.date) $('#lb-date').value=patch.date; /* so 保存 does not write the old values back */
+      if(patch.place) $('#lb-place').value=patch.place;
+    }
     if(S.view==='album') renderAlbum(false);
   }
 }
@@ -1422,7 +1573,7 @@ function renderView(anim){
 function show(scroll){
   const next=routeFromHash();
   if(next!==S.view&&S.view==='quiz'&&Q.on){stopTimer();Q.on=false;Q.token++;}
-  S.view=next;S.albumItem=tagFromHash();
+  S.view=next;S.albumItem=tagFromHash();S.sel=null;
   VIEWS.forEach(x=>$('#v-'+x).classList.toggle('on',x===S.view));
   renderHeader();
   if(S.view==='quiz') drawQuiz();else renderView(true);

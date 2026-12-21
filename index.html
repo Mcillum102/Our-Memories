@@ -185,6 +185,32 @@
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="tag-cancel">取消</button><button class="btn primary" id="tag-save">保存</button></div>
 </div></dialog>
 
+<dialog id="bulkTagDlg"><div class="dlg">
+  <h3 id="bt-h">加标签</h3>
+  <div id="bt-cats" class="chips"></div>
+  <div id="bt-tags" class="chips"></div>
+  <div class="newtag"><input id="bt-new" maxlength="60" placeholder="新标签，例如：吃火锅"><button class="btn small" id="bt-add" type="button">添加</button></div>
+  <div class="dlg-actions"><span class="grow"></span><button class="btn" id="bt-cancel" type="button">取消</button></div>
+</div></dialog>
+
+<dialog id="bulkDateDlg"><div class="dlg">
+  <h3 id="bd-h">改拍摄时间</h3>
+  <label>日期<input id="bd-date" type="date"></label>
+  <label>时间（可不填，不填就保留每张原来的时间）<input id="bd-time" type="time"></label>
+  <div class="dlg-actions"><span class="grow"></span><button class="btn" id="bd-cancel" type="button">取消</button><button class="btn primary" id="bd-save" type="button">全部改成这个</button></div>
+</div></dialog>
+
+<dialog id="ulDlg"><div class="dlg">
+  <h3 id="ul-h">上传照片</h3>
+  <div class="ul-grid" id="ul-grid"></div>
+  <div class="muted" style="font-size:13px">统一加标签（可不选）</div>
+  <div id="ul-cats" class="chips"></div>
+  <div id="ul-tags" class="chips"></div>
+  <input id="ul-new" maxlength="60" placeholder="或者写一个新标签，例如：吃火锅" aria-label="新标签名称" autocomplete="off">
+  <div id="ul-note" class="muted" style="font-size:13px"></div>
+  <div class="dlg-actions"><span class="grow"></span><button class="btn" id="ul-cancel" type="button">取消</button><button class="btn primary" id="ul-save" type="button">上传</button></div>
+</div></dialog>
+
 <dialog id="pickDlg"><div class="dlg">
   <h3>从相册选一张照片</h3>
   <div class="pick-grid" id="pick-grid"></div>

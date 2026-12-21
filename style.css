@@ -235,8 +235,20 @@ main{position:relative;z-index:2;max-width:1100px;margin:0 auto;padding:84px 20p
 .segmini{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--glass)}
 .segmini button{border:0;background:none;padding:6px 16px;cursor:pointer;font-size:13px;color:var(--muted)}
 .segmini button.on{background:var(--ink);color:var(--bg)}
-.masonry{columns:4 220px;column-gap:28px;padding-top:14px}
-.masonry .pol{margin:0 0 30px;break-inside:avoid}
+.masonry{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));column-gap:28px;align-items:start;padding-top:14px}
+.masonry .pol{margin:0 0 30px}
+@media (max-width:540px){.masonry{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:14px}}
+.ul-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:6px;max-height:30vh;overflow:auto}
+.ul-grid span{aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--line)}
+.ul-grid img{width:100%;height:100%;object-fit:cover;display:block}
+#ulDlg .dlg{max-height:90vh;overflow:auto;grid-template-columns:minmax(0,1fr)}
+#ul-tags:empty{display:none}
+.pol .pick{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.35);border:2px solid #fff;color:transparent;font-size:16px}
+.pol.sel{outline:4px solid var(--accent);outline-offset:2px}
+.pol.sel .pick{background:var(--accent);color:#fff}
+.selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(88px + env(safe-area-inset-bottom));z-index:80;display:flex;gap:8px;align-items:center;white-space:nowrap;max-width:96vw;padding:10px 14px;border-radius:999px;background:var(--bg);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.35);font-size:14px}
+#v-album:has(.selbar){padding-bottom:80px}
+body:has(#selbar) .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
 .tl{position:relative;padding-left:34px}
 .tl::before{content:"";position:absolute;left:8px;top:6px;bottom:0;width:2px;background:linear-gradient(var(--accent),transparent);border-radius:2px}
 .tl-group{position:relative;margin:0 0 30px}
