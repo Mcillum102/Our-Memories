@@ -342,6 +342,24 @@ input[type=range]{width:100%;accent-color:var(--accent);height:36px}
 .qrow .t small{color:var(--muted)}
 .qtype{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-right:6px}
 
+/* quiz sets */
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:20px;margin-top:24px}
+.qset{display:flex;flex-direction:column;text-align:left;padding:0;border:1px solid var(--line);border-radius:20px;overflow:hidden;background:var(--glass);color:var(--ink);cursor:pointer;backdrop-filter:blur(8px);box-shadow:var(--shadow);font:inherit;transition:transform .35s cubic-bezier(.3,1.5,.5,1),box-shadow .3s;animation:optin .5s both;animation-delay:calc(var(--i,0)*70ms)}
+.qset:hover{transform:translateY(-8px) rotate(-.8deg) scale(1.02)}
+.qset:active{transform:scale(.97)}
+.qs-cover{position:relative;aspect-ratio:4/3;display:flex;align-items:center;justify-content:center;font-size:56px;overflow:hidden;background:linear-gradient(135deg,hsl(var(--hue),70%,62%),hsl(calc(var(--hue) + 40),68%,44%))}
+.qs-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.qs-emoji{position:relative;filter:drop-shadow(0 4px 10px rgba(0,0,0,.3))}
+.qs-cover.hasimg .qs-emoji{position:absolute;right:10px;bottom:8px;font-size:26px}
+.qs-body{padding:12px 16px 15px}
+.qs-t{font-weight:600;font-size:16px}
+.qs-m{font-size:12.5px;color:var(--muted);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qset-add{border:1.5px dashed var(--line);background:transparent;box-shadow:none;min-height:190px;align-items:center;justify-content:center;color:var(--muted);font-size:14px}
+.qs-hero{display:grid;grid-template-columns:minmax(200px,300px) 1fr;gap:28px;align-items:center;margin:14px 0 28px}
+.qs-hero .qs-cover{border-radius:22px;box-shadow:var(--shadow);font-size:84px}
+.qs-info h1{font-family:var(--serif);font-size:clamp(28px,4.5vw,40px);margin:0;line-height:1.2}
+@media (max-width:640px){.qs-hero{grid-template-columns:1fr}.qs-hero .qs-cover{max-width:320px}}
+
 /* ===== dialogs ===== */
 dialog{border:0;border-radius:20px;padding:0;background:var(--surface);color:var(--ink);width:min(560px,94vw);max-height:92vh;box-shadow:0 24px 70px rgba(0,0,0,.45)}
 dialog[open]{animation:dlgin .35s cubic-bezier(.2,.9,.3,1.15)}

@@ -86,7 +86,7 @@ function twoStep(btn,action){
   });
   return reset;
 }
-['lb','itemDlg','quizDlg','pickDlg','siteDlg','noteDlg'].forEach(id=>{const d=$('#'+id);d.addEventListener('click',e=>{if(e.target===d)d.close();});});
+['lb','itemDlg','quizDlg','qsetDlg','pickDlg','siteDlg','noteDlg'].forEach(id=>{const d=$('#'+id);d.addEventListener('click',e=>{if(e.target===d)d.close();});});
 
 /* sound (tiny synth, off by default) */
 const Snd={on:Pref.get('sound',false),ctx:null,
@@ -116,7 +116,10 @@ function mount(id,anim){const v=$('#'+id);v.classList.toggle('still',!anim);v.re
 
 /* ---------- derived data ---------- */
 function sortedPhotos(){return [...S.photos].sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))||(b.createdAt||0)-(a.createdAt||0));}
-function sortedQuiz(){return [...S.quiz].sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
+/* a quiz set (题集) is a quiz doc with kind:'set'; its questions carry setId */
+function quizSets(){return S.quiz.filter(q=>q.kind==='set').sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
+function setQuestions(id){return S.quiz.filter(q=>q.kind!=='set'&&q.setId===id).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));}
+function sortedQuiz(){return setQuestions(Q.open);}
 function years(){
   const set=new Set([CUR_YEAR]);
   S.photos.forEach(p=>set.add(yearOf(p)));S.items.forEach(i=>set.add(yearOf(i)));
@@ -777,31 +780,73 @@ $('#n-save').onclick=async()=>{
 };
 
 /* ---------- quiz ---------- */
-const Q={on:false,list:[],i:0,score:0,streak:0,log:[],answered:false,timer:null,t0:0,shuffle:false,token:0};
+const Q={open:null,manage:false,on:false,list:[],i:0,score:0,streak:0,log:[],answered:false,timer:null,t0:0,shuffle:false,token:0};
 function stopTimer(){clearInterval(Q.timer);Q.timer=null;}
 function renderQuizView(){if(Q.on)return;drawQuiz();}
 function drawQuiz(){
   const v=$('#v-quiz');v.replaceChildren();v.classList.add('still');
-  if(!Q.on) return drawManage(v);
+  if(!Q.on){
+    const set=Q.open?quizSets().find(x=>x.id===Q.open):null;
+    if(Q.open&&!set) Q.open=null;
+    return set?drawSet(v,set):drawGrid(v);
+  }
   if(Q.i>=Q.list.length) return drawResult(v);
   drawQuestion(v);
 }
-function drawManage(v){
-  const list=sortedQuiz();
-  const shuf=h('input',{type:'checkbox',id:'shuf'});shuf.checked=Q.shuffle;
-  shuf.onchange=()=>{Q.shuffle=shuf.checked;};
+function setCover(s,big){
+  const hue=[...String(s.id||s.title||'x')].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7);
+  const p=s.coverPhotoId?S.photos.find(x=>x.id===s.coverPhotoId):null;
+  const src=p?blobUrl(p.assetId):'';
+  const box=h('div',{class:'qs-cover'+(src?' hasimg':''),style:'--hue:'+hue});
+  if(src) box.append(h('img',{src,alt:'',loading:'lazy'}));
+  box.append(h('span',{class:'qs-emoji'},s.emoji||'🎈'));
+  return box;
+}
+function drawGrid(v){
+  const sets=quizSets();
   v.append(h('div',{class:'page-h'},h('h1',{},'趣味问答'),h('span',{class:'grow'}),
-    h('div',{style:'display:flex;gap:8px;align-items:center;flex-wrap:wrap'},
-      h('label',{style:'font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center'},shuf,'打乱顺序'),
-      h('button',{class:'btn',type:'button',onclick:()=>openQuiz(null)},'+ 添加题目'),
-      h('button',{class:'btn primary',type:'button',disabled:list.length?null:true,onclick:startQuiz},'开始答题'))));
-  v.append(h('p',{class:'muted',style:'margin:6px 0 24px'},'两种题型：四选一（15 秒倒计时，答得越快分越高，连对还有加成）和猜数字（拖滑块，越接近答案分越高，猜中拿满分）。'));
-  if(!list.length){
-    v.append(h('div',{class:'empty'},'还没有题目。把想考对方的生活瞬间做成题，再配上相册里的照片，答完揭晓的时候一起显示。',
-      h('div',{},h('button',{class:'btn primary',type:'button',onclick:()=>openQuiz(null)},'出第一道题'),' ',S.db?h('button',{class:'btn',type:'button',onclick:loadSamples},'载入示例'):null)));
+    h('button',{class:'btn',type:'button',onclick:()=>openSet(null)},'+ 新建问答')));
+  v.append(h('p',{class:'muted',style:'margin:6px 0 0'},'点开一张封面，开始那一组问答。'));
+  if(!sets.length){
+    v.append(h('div',{class:'empty',style:'margin-top:22px'},'还没有问答。把想考对方的生活瞬间做成题，一组题配一张封面。',
+      h('div',{},h('button',{class:'btn primary',type:'button',onclick:()=>openSet(null)},'新建第一组问答'),' ',S.db?h('button',{class:'btn',type:'button',onclick:loadSamples},'载入示例'):null)));
     return;
   }
-  v.append(h('div',{class:'qlist'},list.map((q,i)=>{
+  v.append(h('div',{class:'qgrid'},
+    sets.map((s,i)=>{
+      const n=setQuestions(s.id).length;
+      return h('button',{class:'qset',type:'button',style:'--i:'+i,onclick:()=>{Q.open=s.id;Q.manage=false;drawQuiz();window.scrollTo({top:0});}},
+        setCover(s),
+        h('div',{class:'qs-body'},h('div',{class:'qs-t'},s.title||'未命名'),h('div',{class:'qs-m'},n+' 题'+(s.sample?' · 示例':'')+(s.desc?' · '+s.desc:''))));
+    }),
+    h('button',{class:'qset qset-add',type:'button',onclick:()=>openSet(null)},'+ 新建问答')));
+}
+function drawSet(v,set){
+  const qs=setQuestions(set.id);
+  const shuf=h('input',{type:'checkbox',id:'shuf'});shuf.checked=Q.shuffle;
+  shuf.onchange=()=>{Q.shuffle=shuf.checked;};
+  v.append(h('div',{class:'page-h'},h('button',{class:'btn small',type:'button',onclick:()=>{Q.open=null;Q.manage=false;drawQuiz();window.scrollTo({top:0});}},'← 全部问答')));
+  const manageBtn=h('button',{class:'btn',type:'button',onclick:()=>{Q.manage=!Q.manage;drawQuiz();}},Q.manage?'收起题目':'管理题目');
+  v.append(h('div',{class:'qs-hero'},setCover(set),
+    h('div',{class:'qs-info'},
+      h('h1',{},set.title||'未命名'),
+      set.desc?h('p',{class:'muted',style:'margin:4px 0 0'},set.desc):null,
+      h('p',{class:'muted',style:'margin:8px 0 14px;font-size:13px'},qs.length+' 题 · 满分 '+(qs.length*1000)+'。四选一有 15 秒倒计时，答得越快分越高；猜数字拖滑块，越接近越高；连对还有加成。'),
+      h('div',{style:'display:flex;gap:10px;align-items:center;flex-wrap:wrap'},
+        h('button',{class:'btn primary big',type:'button',disabled:qs.length?null:true,onclick:startQuiz},'开始答题'),
+        h('label',{style:'font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center'},shuf,'打乱顺序')),
+      h('div',{style:'display:flex;gap:8px;margin-top:14px;flex-wrap:wrap'},manageBtn,
+        h('button',{class:'btn',type:'button',onclick:()=>openSet(set)},'编辑封面')))));
+  if(!Q.manage){
+    if(!qs.length) v.append(h('div',{class:'empty'},'这一组还没有题目。',h('div',{},h('button',{class:'btn primary',type:'button',onclick:()=>{Q.manage=true;drawQuiz();}},'去添加题目'))));
+    return;
+  }
+  const delSet=h('button',{class:'btn danger small',type:'button'},'删除这组问答');
+  twoStep(delSet,()=>run(async()=>{for(const q of qs) await S.db.doc('quiz/'+q.id).delete();await S.db.doc('quiz/'+set.id).delete();Q.open=null;Q.manage=false;},'已删除'));
+  v.append(h('div',{style:'display:flex;gap:8px;align-items:center;margin:0 0 12px;flex-wrap:wrap'},
+    h('b',{},'题目'),h('span',{class:'grow'}),
+    h('button',{class:'btn small',type:'button',onclick:()=>openQuiz(null)},'+ 添加题目'),delSet));
+  v.append(h('div',{class:'qlist'},qs.map((q,i)=>{
     const del=h('button',{class:'btn danger small',type:'button'},'删除');
     twoStep(del,()=>run(()=>S.db.doc('quiz/'+q.id).delete(),'已删除'));
     return h('div',{class:'qrow'},
@@ -811,6 +856,31 @@ function drawManage(v){
       h('button',{class:'btn small',type:'button',onclick:()=>openQuiz(q)},'编辑'),del);
   })));
 }
+/* set editor */
+let QSE=null,QScover=null;
+function drawSPhoto(){
+  const box=$('#qs-photo');box.replaceChildren();
+  const p=QScover&&S.photos.find(x=>x.id===QScover);
+  if(p) box.append(h('img',{src:blobUrl(p.assetId),alt:''}));
+  const b=h('button',{class:'btn small',type:'button',onclick:()=>openPick(id=>{QScover=id;drawSPhoto();})},p?'换一张封面照片':'用相册里的照片当封面');
+  box.append(b);
+  if(p) box.append(h('button',{class:'btn small danger',type:'button',onclick:()=>{QScover=null;drawSPhoto();}},'去掉'));
+  if(!S.photos.length&&!p) b.disabled=true;
+}
+function openSet(set){
+  QSE=set;QScover=set?set.coverPhotoId||null:null;
+  $('#qs-h').textContent=set?'编辑这组问答':'新建问答';
+  $('#qs-title').value=set?set.title||'':'';$('#qs-desc').value=set?set.desc||'':'';$('#qs-emoji').value=set?set.emoji||'':'🎈';
+  drawSPhoto();$('#qsetDlg').showModal();
+}
+$('#qs-cancel').onclick=()=>$('#qsetDlg').close();
+$('#qs-save').onclick=async()=>{
+  const title=$('#qs-title').value.trim();if(!title){toast('先起个名字');return;}
+  const data={kind:'set',title,desc:$('#qs-desc').value.trim(),emoji:$('#qs-emoji').value.trim()||'🎈',coverPhotoId:QScover||null,createdAt:QSE?QSE.createdAt||Date.now():Date.now()};
+  if(QSE&&QSE.sample) data.sample=true;
+  const ok=await run(()=>QSE?S.db.doc('quiz/'+QSE.id).set(data):S.db.collection('quiz').add(data),'已保存');
+  if(ok) $('#qsetDlg').close();
+};
 async function startQuiz(){
   const l=sortedQuiz();if(!l.length)return;
   if(Q.shuffle) shuffle(l);
@@ -918,14 +988,14 @@ function drawQPhoto(){
   const box=$('#q-photo');box.replaceChildren();
   const p=QEphoto&&S.photos.find(x=>x.id===QEphoto);
   if(p) box.append(h('img',{src:blobUrl(p.assetId),alt:''}));
-  const b=h('button',{class:'btn small',type:'button',onclick:openPick},p?'换一张照片':'揭晓时配一张照片');
+  const b=h('button',{class:'btn small',type:'button',onclick:()=>openPick()},p?'换一张照片':'揭晓时配一张照片');
   box.append(b);
   if(p) box.append(h('button',{class:'btn small danger',type:'button',onclick:()=>{QEphoto=null;drawQPhoto();}},'去掉'));
   if(!S.photos.length&&!p) b.disabled=true;
 }
-function openPick(){
+function openPick(cb){
   const g=$('#pick-grid');g.replaceChildren();
-  sortedPhotos().forEach(p=>g.append(h('button',{type:'button',onclick:()=>{QEphoto=p.id;$('#pickDlg').close();drawQPhoto();}},h('img',{src:blobUrl(p.assetId),alt:'',loading:'lazy'}))));
+  sortedPhotos().forEach(p=>g.append(h('button',{type:'button',onclick:()=>{$('#pickDlg').close();if(cb)cb(p.id);else{QEphoto=p.id;drawQPhoto();}}},h('img',{src:blobUrl(p.assetId),alt:'',loading:'lazy'}))));
   $('#pickDlg').showModal();
 }
 $('#pick-cancel').onclick=()=>$('#pickDlg').close();
@@ -945,7 +1015,7 @@ function openQuiz(q){
 $('#q-cancel').onclick=()=>$('#quizDlg').close();
 $('#q-save').onclick=async()=>{
   const text=$('#q-text').value.trim();if(!text){toast('先写题目');return;}
-  const data={q:text,reveal:$('#q-reveal').value.trim(),photoId:QEphoto||null,createdAt:QE?QE.createdAt||Date.now():Date.now()};
+  const data={q:text,reveal:$('#q-reveal').value.trim(),photoId:QEphoto||null,setId:QE?QE.setId||Q.open:Q.open,createdAt:QE?QE.createdAt||Date.now():Date.now()};
   if(QE&&QE.sample) data.sample=true;
   if($('#q-type-num').checked){
     const min=parseFloat($('#q-min').value),max=parseFloat($('#q-max').value),ans=parseFloat($('#q-ans').value);
@@ -993,7 +1063,8 @@ async function loadSamples(){
   await run(async()=>{
     for(let i=0;i<items.length;i++){const [category,title,note,date,rating]=items[i];
       await S.db.collection('items').add({category,title,note,date,rating,sample:true,createdAt:t+i});}
-    for(let i=0;i<quiz.length;i++) await S.db.collection('quiz').add({...quiz[i],photoId:null,sample:true,createdAt:t+i});
+    const sref=await S.db.collection('quiz').add({kind:'set',title:'示例问答',desc:'演示两种题型',emoji:'🎈',coverPhotoId:null,sample:true,createdAt:t});
+    for(let i=0;i<quiz.length;i++) await S.db.collection('quiz').add({...quiz[i],setId:sref.id,photoId:null,sample:true,createdAt:t+i+1});
     for(let i=0;i<notes.length;i++) await S.db.collection('notes').add({...notes[i],sealUntil:null,sample:true,createdAt:t+i});
     for(let i=0;i<wishes.length;i++) await S.db.collection('wishes').add({text:wishes[i],done:i===1,doneAt:i===1?t:null,sample:true,createdAt:t+i});
   },'已载入示例内容');

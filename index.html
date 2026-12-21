@@ -85,6 +85,20 @@
   </div>
 </div></dialog>
 
+<!-- 问答封面 -->
+<dialog id="qsetDlg"><div class="dlg">
+  <h3 id="qs-h">新建问答</h3>
+  <label>名字<input id="qs-title" maxlength="30" placeholder="例如：2026 圣诞问答"></label>
+  <label>一句话介绍<input id="qs-desc" maxlength="60" placeholder="例如：看看你记得多少"></label>
+  <label>封面表情<input id="qs-emoji" maxlength="4" placeholder="🎄"></label>
+  <div class="photo-pick" id="qs-photo"></div>
+  <div class="dlg-actions">
+    <span class="grow"></span>
+    <button class="btn" id="qs-cancel">取消</button>
+    <button class="btn primary" id="qs-save">保存</button>
+  </div>
+</div></dialog>
+
 <!-- 题目 -->
 <dialog id="quizDlg"><div class="dlg" style="max-height:90vh;overflow:auto">
   <h3 id="q-h">添加题目</h3>
