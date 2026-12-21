@@ -288,6 +288,8 @@ main{position:relative;z-index:2;max-width:1100px;margin:0 auto;padding:84px 20p
 .mem .tagmeta{margin-top:0}
 .mem-note{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .mem .mapframe{height:180px}
+#mem-where{display:grid;gap:8px}
+#mem-where:empty{display:none}
 .mem-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px}
 .mem-photos button{aspect-ratio:1;border:0;padding:0;border-radius:10px;overflow:hidden;cursor:pointer;background:var(--line)}
 .mem-photos img{width:100%;height:100%;object-fit:cover;display:block}
@@ -298,6 +300,7 @@ main{position:relative;z-index:2;max-width:1100px;margin:0 auto;padding:84px 20p
 .geo-opt{text-align:left;font:inherit;font-size:13px;padding:8px 11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
 .geo-opt b{display:block;font-weight:600}
 .geo-opt small{display:block;color:var(--muted);font-size:12px}
+.gm-attr{justify-self:end;font-size:12px;color:var(--muted)}
 .geo-opt:hover{border-color:var(--accent)}
 #it-geo-state{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
 #it-geo-state a{color:var(--accent)}
