@@ -529,7 +529,7 @@ function drawBulkTag(){
   $('#bt-h').textContent='给 '+selected().length+' 张照片加标签';
   $('#bt-cats').replaceChildren(...cats().map(c=>h('button',{type:'button',class:'chip'+(BT.cat===c?' on':''),'aria-pressed':String(BT.cat===c),onclick:()=>{BT.cat=c;drawBulkTag();}},c)));
   const have=S.items.filter(i=>i.category===BT.cat);
-  $('#bt-tags').replaceChildren(...(have.length?have.map(i=>h('button',{type:'button',class:'tagopt',onclick:()=>bulkTag(i.title,i.id)},'# '+i.title)):[h('span',{class:'muted'},'这个分类还没有标签，下面写一个新的')]));
+  $('#bt-tags').replaceChildren(...(have.length?have.map(i=>h('button',{type:'button',class:'chip tagopt',onclick:()=>bulkTag(i.title,i.id)},'# '+i.title)):[h('span',{class:'muted'},'这个分类还没有标签，下面写一个新的')]));
 }
 async function bulkTag(title,id){
   title=String(title||'').trim();
