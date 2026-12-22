@@ -88,14 +88,16 @@ window.Media=function(A){
   }
 
   /* ---------- 唱片机（画面是 YouTube 播放器，整首播完自动下一首） ---------- */
-  const P={id:null,i:0,sig:'',yt:null,ready:false,vid:'',auto:false,gen:0,making:false};
+  const P={id:null,i:0,sig:'',yt:null,ready:false,vid:'',auto:false,gen:0,making:false,wants:false}; /* wants: meant to be playing, so closing the record player keeps it going */
   const songsNow=()=>{const it=itemById(P.id);return it&&it.songs||[];};
   const playable=(from,d,wrap)=>{ /* the next song that has a video, looking in direction d */
     const l=songsNow(),n=l.length;
     for(let k=1;k<=n;k++){let j=from+d*k;if(wrap) j=((j%n)+n)%n;else if(j<0||j>=n) break;if(l[j]&&l[j].yt) return j;}
     return -1;
   };
-  const deck=$('#pl-deck'),screen=$('#pl-video');
+  const deck=$('#pl-deck'),screen=$('#pl-video'),dlg=$('#playerDlg');
+  const isMini=()=>dlg.classList.contains('mini');
+  function want(on){P.wants=on;$('#pl-close').textContent=on?'收起':'关闭';}
   function setPlaying(on){deck.classList.toggle('playing',on);$('#pl-play').textContent=on?'暂停':'播放';$('#pl-play').setAttribute('aria-pressed',String(on));}
   let apiP=null;
   function ytApi(){
@@ -109,11 +111,11 @@ window.Media=function(A){
   function dropPlayer(){
     P.gen++;P.making=false;
     if(P.yt&&P.yt.destroy){try{P.yt.destroy();}catch(e){console.error(e);}}
-    P.yt=null;P.ready=false;P.vid='';screen.replaceChildren();screen.hidden=true;setPlaying(false);
+    P.yt=null;P.ready=false;P.vid='';screen.replaceChildren();screen.hidden=true;setPlaying(false);want(false);
   }
   const send=()=>{if(P.auto) P.yt.loadVideoById(P.vid);else P.yt.cueVideoById(P.vid);};
   function put(vid,auto){
-    P.vid=vid;P.auto=auto;screen.hidden=false;
+    P.vid=vid;P.auto=auto;screen.hidden=false;want(auto);
     if(P.yt){if(P.ready) send();return;}
     if(P.making) return;P.making=true;
     const gen=P.gen;
@@ -125,10 +127,11 @@ window.Media=function(A){
         onReady:live(()=>{P.ready=true;send();}),
         onStateChange:live(e=>{
           setPlaying(e.data===1||e.data===3);
-          if(e.data===0){const j=playable(P.i,1,false);if(j>=0) play(j);}
+          if(e.data===1) want(true);else if(e.data===2) want(false);
+          if(e.data===0){const j=playable(P.i,1,false);if(j>=0) play(j);else want(false);}
         }),
-        onError:live(()=>{setPlaying(false);const j=playable(P.i,1,false);toast('这个视频不让在别的网站播'+(j>=0?'，跳到下一首':''));if(j>=0) play(j);}),
-        onAutoplayBlocked:live(()=>{setPlaying(false);toast('点一下视频中间的播放键开始');}),
+        onError:live(()=>{setPlaying(false);const j=playable(P.i,1,false);toast('这个视频不让在别的网站播'+(j>=0?'，跳到下一首':''));if(j>=0) play(j);else want(false);}),
+        onAutoplayBlocked:live(()=>{setPlaying(false);want(false);toast('点一下视频中间的播放键开始');}),
       }});
     }).catch(()=>{if(gen!==P.gen) return;P.making=false;toast('YouTube 播放器加载不出来，检查一下网络');});
   }
@@ -161,18 +164,31 @@ window.Media=function(A){
   function play(i){
     const s=songsNow()[i];if(!s) return;
     P.i=i;drawNow();
-    if(!s.yt){if(P.ready) P.yt.stopVideo();toast('这首是旧的试听版，移出后重新添加');return;}
+    if(!s.yt){if(P.ready) P.yt.stopVideo();want(false);toast('这首是旧的试听版，移出后重新添加');return;}
     put(s.yt,true);
   }
   function step(d){const j=playable(P.i,d,true);if(j>=0) play(j);}
-  const pause=()=>{if(P.ready) P.yt.pauseVideo();P.auto=false;};
-  function openPlayer(id){
-    dropPlayer();P.id=id;P.i=0;P.sig='';drawPlayer();
-    if(!$('#playerDlg').open) $('#playerDlg').showModal();
+  const pause=()=>{if(P.ready) P.yt.pauseVideo();P.auto=false;want(false);};
+  /* The same <dialog> is either the full record player (modal) or a small window in the corner.
+     The video never moves in the page (moving an iframe reloads it) and stays visible, which YouTube requires. */
+  function full(){
+    if(dlg.open&&!isMini()) return;
+    if(dlg.open) dlg.close();
+    dlg.classList.remove('mini');dlg.showModal();
     $('#playerDlg .dlg').scrollTop=0; /* the dialog focuses a button below the video, which would hide the title */
+  }
+  function shrink(){
+    if(dlg.open) dlg.close();
+    dlg.classList.add('mini');dlg.show();
+  }
+  const dismiss=()=>{if(P.wants) shrink();else closePlayer();};
+  function openPlayer(id){
+    if(dlg.open&&isMini()&&P.id===id){full();return;} /* already playing this one */
+    dropPlayer();P.id=id;P.i=0;P.sig='';drawPlayer();
+    full();
     const j=playable(-1,1,false);if(j>=0) play(j);
   }
-  function closePlayer(){dropPlayer();if($('#playerDlg').open) $('#playerDlg').close();}
+  function closePlayer(){dropPlayer();if(dlg.open) dlg.close();dlg.classList.remove('mini');}
   $('#pl-play').onclick=()=>{
     const s=songsNow()[P.i];
     if(P.ready&&s&&s.yt===P.vid){if(P.yt.getPlayerState()===1) P.yt.pauseVideo();else P.yt.playVideo();return;}
@@ -180,12 +196,15 @@ window.Media=function(A){
   };
   $('#pl-prev').onclick=()=>step(-1);
   $('#pl-next').onclick=()=>step(1);
-  $('#pl-close').onclick=closePlayer;
+  $('#pl-close').onclick=dismiss;
+  $('#pl-big').onclick=full;
+  $('#pl-stop').onclick=closePlayer;
   $('#pl-edit').onclick=()=>{const it=itemById(P.id);if(it){pause();editList(it);}};
   $('#pl-add').onclick=()=>{if(itemById(P.id)){pause();addSongs(P.id);}};
-  $('#playerDlg').addEventListener('close',()=>{if(!$('#playerDlg').open) dropPlayer();}); /* also covers the Esc key */
+  dlg.addEventListener('cancel',e=>{e.preventDefault();dismiss();}); /* the Esc key */
+  dlg.addEventListener('close',()=>{if(dlg.open) return;if(P.wants) shrink();else closePlayer();}); /* in case the browser closes it anyway */
   $('#songDlg').addEventListener('close',()=>{const s=songsNow()[P.i];if($('#playerDlg').open&&!P.vid&&s&&s.yt) put(s.yt,false);});
-  $('#playerDlg').addEventListener('click',e=>{if(e.target===$('#playerDlg')) closePlayer();});
+  dlg.addEventListener('click',e=>{if(e.target===dlg&&!isMini()) dismiss();});
 
   /* ---------- 共用的保存 ---------- */
   async function save(it,category,data){
@@ -359,6 +378,6 @@ window.Media=function(A){
     section,edit,
     open(id){const it=itemById(id);if(!it) return;if(A.kindOf(it.category)==='music') openPlayer(id);else openShow(id);},
     refresh(){if($('#playerDlg').open) drawPlayer();if($('#showView').open) drawShow();},
-    closeAll(){if($('#songDlg').open) $('#songDlg').close();closePlayer();if($('#showView').open) $('#showView').close();},
+    closeAll(){if($('#songDlg').open) $('#songDlg').close();if(dlg.open&&!isMini()) dismiss();if($('#showView').open) $('#showView').close();}, /* music keeps playing across pages */
   };
 };

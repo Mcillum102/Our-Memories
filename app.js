@@ -719,7 +719,7 @@ async function runUpload(files,tagId,keepDates){
 const DZ={hide:0,internal:false};
 const dzHas=e=>!DZ.internal&&!!e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
 function dzTarget(){
-  if($$('dialog[open]').some(d=>d.id!=='memDlg')) return null;
+  if($$('dialog[open]').some(d=>d.id!=='memDlg'&&!d.classList.contains('mini'))) return null;
   const id=$('#memDlg').open?MEM.id:S.view==='album'?S.albumItem:null;
   return {id:id&&itemById(id)?id:null};
 }
