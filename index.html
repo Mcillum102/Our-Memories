@@ -72,9 +72,9 @@
   <h3 id="it-h">添加一条回忆</h3>
   <label>分类<select id="it-cat"></select></label>
   <label>名称<input id="it-title" maxlength="60" placeholder="地点 / 菜 / 歌 / 剧的名字"></label>
-  <div class="two-notes"><p class="muted">印象最深的片段（两个人各写各的）</p>
-    <label><span class="nm-a">他</span><textarea id="it-note" rows="2" maxlength="400" placeholder="当时的小细节，想记住的话"></textarea></label>
-    <label><span class="nm-b">她</span><textarea id="it-note2" rows="2" maxlength="400" placeholder="当时的小细节，想记住的话"></textarea></label>
+  <div class="two-notes"><p class="muted">各写一段评论</p>
+    <label><span class="nm-a">他</span><textarea id="it-note" rows="2" maxlength="400" placeholder="印象最深的瞬间、当时的心情，想到什么写什么"></textarea></label>
+    <label><span class="nm-b">她</span><textarea id="it-note2" rows="2" maxlength="400" placeholder="印象最深的瞬间、当时的心情，想到什么写什么"></textarea></label>
   </div>
   <label>日期<input id="it-date" type="date"></label>
   <label>地点（可不写）<input id="it-place" maxlength="80" autocomplete="off" placeholder="店名 / 地名，例如：Richmond Night Market"></label>
@@ -109,9 +109,9 @@
 <dialog id="listDlg"><div class="dlg">
   <h3 id="ls-h">新建歌单</h3>
   <label>歌单名字<input id="ls-title" maxlength="40" placeholder="例如：我们的 Top 10"></label>
-  <div class="two-notes"><p class="muted">印象最深的片段（两个人各写各的）</p>
-    <label><span class="nm-a">他</span><textarea id="ls-note" rows="2" maxlength="400" placeholder="哪首歌让你想起什么"></textarea></label>
-    <label><span class="nm-b">她</span><textarea id="ls-note2" rows="2" maxlength="400" placeholder="哪首歌让你想起什么"></textarea></label>
+  <div class="two-notes"><p class="muted">各写一段评论</p>
+    <label><span class="nm-a">他</span><textarea id="ls-note" rows="2" maxlength="400" placeholder="哪首最喜欢、让你想起什么，随便写写"></textarea></label>
+    <label><span class="nm-b">她</span><textarea id="ls-note2" rows="2" maxlength="400" placeholder="哪首最喜欢、让你想起什么，随便写写"></textarea></label>
   </div>
   <div class="muted" id="ls-picked-h"></div>
   <ol class="songlist" id="ls-picked"></ol>
@@ -136,9 +136,9 @@
   <div class="pick-row"><span class="muted">类型</span><div class="chips" id="sh-type"></div></div>
   <div class="pick-row"><span class="muted">看到哪了</span><div class="chips" id="sh-status"></div></div>
   <label>链接（可不写）<input id="sh-url" maxlength="300" inputmode="url" placeholder="看剧的网址，或搜索后自动填"></label>
-  <div class="two-notes"><p class="muted">印象最深的片段（两个人各写各的）</p>
-    <label><span class="nm-a">他</span><textarea id="sh-note" rows="2" maxlength="400" placeholder="看到哪一段最上头"></textarea></label>
-    <label><span class="nm-b">她</span><textarea id="sh-note2" rows="2" maxlength="400" placeholder="看到哪一段最上头"></textarea></label>
+  <div class="two-notes"><p class="muted">各写一段评论</p>
+    <label><span class="nm-a">他</span><textarea id="sh-note" rows="2" maxlength="400" placeholder="印象最深的片段、喜欢的角色、吐槽都行"></textarea></label>
+    <label><span class="nm-b">她</span><textarea id="sh-note2" rows="2" maxlength="400" placeholder="印象最深的片段、喜欢的角色、吐槽都行"></textarea></label>
   </div>
   <div class="dlg-actions"><button class="btn danger small" type="button" id="sh-del" hidden>删除</button><span class="grow"></span><button class="btn" type="button" id="sh-cancel">取消</button><button class="btn primary" type="button" id="sh-save">保存</button></div>
 </div></dialog>
