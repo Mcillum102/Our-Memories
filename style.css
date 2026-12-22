@@ -676,10 +676,10 @@ body:has(#selbar) #playerDlg.mini{bottom:calc(150px + env(safe-area-inset-bottom
 .pl-modes .btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
 
 /* 回顾: year switch and the month-by-month unlock grid */
-.years{display:flex;gap:10px;flex-wrap:wrap}
-.yearbtn{display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:8px 26px;border-radius:999px;border:1px solid var(--line);background:var(--glass);color:var(--muted);font-family:var(--serif);font-size:24px;font-weight:900;cursor:pointer;transition:all .2s}
-.yearbtn:hover{color:var(--ink);border-color:var(--accent)}
-.yearbtn.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.years{display:inline-flex;padding:5px;gap:4px;border-radius:999px;border:1px solid var(--line);background:var(--glass)} /* one segmented selector */
+.yearbtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:112px;min-height:48px;padding:6px 22px;border-radius:999px;border:0;background:transparent;color:var(--muted);font-family:var(--serif);font-size:24px;font-weight:900;cursor:pointer;transition:background .2s,color .2s}
+.yearbtn:hover{color:var(--ink)}
+.yearbtn.on{background:var(--accent);color:var(--accent-ink)}
 .yearbtn span{font-size:15px}
 .months-note{margin:18px 0 14px;font-size:14px}
 .months{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:0 0 30px}
