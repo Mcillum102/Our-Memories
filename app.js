@@ -355,11 +355,12 @@ function renderHome(anim){
   // --- recap card ---
   const yr=S.items.filter(i=>yearOf(i)===CUR_YEAR);
   v.append(h('div',{class:'block rv'},h('div',{class:'block-h'},h('h2',{},'今年的回顾')),
-    h('div',{class:'stat tilt',style:'display:flex;gap:26px;align-items:center;flex-wrap:wrap;padding:22px 26px'},
-      h('div',{style:'font-family:var(--serif);font-size:52px;font-weight:900;color:var(--accent);line-height:1'},CUR_YEAR),
-      h('div',{style:'display:flex;gap:22px;flex-wrap:wrap;flex:1'},cats().slice(0,6).map(c=>h('div',{style:'font-size:14px;color:var(--muted)'},h('b',{style:'display:block;font-size:24px;color:var(--ink);font-family:var(--serif)'},yr.filter(i=>i.category===c).length),c))),
-      h('button',{class:'btn primary',type:'button',onclick:()=>openStory(CUR_YEAR)},'播放'),
-      h('a',{class:'btn',href:'#recap'},'看详情'))));
+    h('div',{class:'stat tilt year-card'},
+      h('div',{class:'yc-year'},CUR_YEAR),
+      h('div',{class:'yc-counts'},cats().slice(0,6).map(c=>h('div',{},h('b',{},yr.filter(i=>i.category===c).length),c))),
+      h('div',{class:'yc-actions'},
+        h('button',{class:'btn primary',type:'button',onclick:()=>openStory(CUR_YEAR)},'播放'),
+        h('a',{class:'btn',href:'#recap'},'看详情')))));
 
   const anySample=S.items.some(i=>i.sample)||S.quiz.some(q=>q.sample)||S.notes.some(n=>n.sample)||S.wishes.some(w=>w.sample);
   const nothing=!S.photos.length&&!S.items.length&&!S.quiz.length&&!S.notes.length&&!S.wishes.length;
