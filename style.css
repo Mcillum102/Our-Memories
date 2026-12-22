@@ -320,15 +320,15 @@ body:has(#selbar) .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
 .mem-photos button{aspect-ratio:1;border:0;padding:0;border-radius:10px;overflow:hidden;cursor:pointer;background:var(--line)}
 .mem-photos img{width:100%;height:100%;object-fit:cover;display:block}
 .mem-none{grid-column:1/-1;padding:14px 0;text-align:center}
-#it-geo-list{display:grid;gap:6px;font-size:13px}
-#it-geo-list:empty,#it-geo-state:empty{display:none}
+#it-geo-list,#lb-geo-list{display:grid;gap:6px;font-size:13px}
+#it-geo-list:empty,#it-geo-state:empty,#lb-geo-list:empty,#lb-geo-state:empty{display:none}
 .geo-opt{text-align:left;font:inherit;font-size:13px;padding:8px 11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
 .geo-opt b{display:block;font-weight:600}
 .geo-opt small{display:block;color:var(--muted);font-size:12px}
 .gm-attr{justify-self:end;font-size:12px;color:var(--muted)}
 .geo-opt:hover{border-color:var(--accent)}
-#it-geo-state{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
-#it-geo-state a{color:var(--accent)}
+#it-geo-state,#lb-geo-state{display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
+#it-geo-state a,#lb-geo-state a{color:var(--accent)}
 #tag-grid button{position:relative}
 #tag-grid button.on{outline:3px solid var(--accent);outline-offset:-3px}
 #tag-grid button.on::after{content:'✓';position:absolute;right:5px;top:5px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;display:grid;place-items:center}

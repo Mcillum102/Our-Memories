@@ -554,8 +554,8 @@ function dayFor(it,own){
 }
 /* k picks one of the visits; without it the photo joins the visit of its own day, or keeps its date when there is none */
 function tagFill(id,p,k){const it=itemById(id),vis=visitsOf(it);
-  if(vis.length){const v=vis[k]||vis.find(x=>p&&x.date===p.date);return v?{date:v.date,...(v.place?{place:v.place}:{})}:{};}
-  return {...(it&&it.date?{date:dayFor(it,p&&p.date)}:{}),...(it&&it.place?{place:it.place}:{})};}
+  if(vis.length){const v=vis[k]||vis.find(x=>p&&x.date===p.date);return v?{date:v.date,...(v.place?{place:v.place,placeId:v.placeId||null}:{})}:{};}
+  return {...(it&&it.date?{date:dayFor(it,p&&p.date)}:{}),...(it&&it.place?{place:it.place,placeId:it.placeId||null}:{})};}
 async function patchPhotos(photos,patchFor,done){
   return run(async()=>{
     for(const p of photos){const patch=patchFor(p);await S.db.doc('photos/'+p.id).update(patch);Object.assign(p,patch);}
@@ -796,7 +796,7 @@ function fillLB(){
   const p=LB.list[LB.i];if(!p){$('#lb').close();return;}
   const cur=S.photos.find(x=>x.id===p.id)||p;
   $('#lb-img').src=blobUrl(cur.assetId);
-  $('#lb-caption').value=cur.caption||'';$('#lb-place').value=cur.place||'';$('#lb-date').value=cur.date||'';
+  $('#lb-caption').value=cur.caption||'';$('#lb-place').value=cur.place||'';geoShow('lb',cur);$('#lb-date').value=cur.date||'';
   $('#lb-count').textContent=(LB.i+1)+' / '+LB.list.length;
   $('#lb-prev').hidden=$('#lb-next').hidden=LB.list.length<2;
   drawLbTags(cur);
@@ -845,7 +845,7 @@ async function setTags(p,itemIds,k,again){
     const shown=LB.list[LB.i];if(shown&&shown.id===p.id){
       Object.assign(shown,patch);drawLbTags(cur);
       if(patch.date) $('#lb-date').value=patch.date; /* so 保存 does not write the old values back */
-      if(patch.place) $('#lb-place').value=patch.place;
+      if(patch.place){$('#lb-place').value=patch.place;geoShow('lb',patch);}
     }
     if(S.view==='album') renderAlbum(false);
   }
@@ -855,7 +855,7 @@ $('#lb-prev').onclick=()=>lbStep(-1);$('#lb-next').onclick=()=>lbStep(1);
 $('#lb-close').onclick=()=>$('#lb').close();
 $('#lb-save').onclick=async()=>{
   const p=LB.list[LB.i];if(!p)return;
-  const data={caption:$('#lb-caption').value.trim(),place:$('#lb-place').value.trim(),date:$('#lb-date').value||p.date||isoDate(new Date())};
+  const data={caption:$('#lb-caption').value.trim(),place:$('#lb-place').value.trim(),placeId:LBgeo&&$('#lb-place').value.trim()&&LBgeo.placeId||null,date:$('#lb-date').value||p.date||isoDate(new Date())};
   if(await run(()=>S.db.doc('photos/'+p.id).update(data),'已保存')){Object.assign(p,data);$('#lb').close();if(S.view==='album') renderAlbum(false);}
 };
 lbResetDel=twoStep($('#lb-del'),async()=>{
@@ -1124,7 +1124,7 @@ $('#cat-save').onclick=async()=>{
 /* location: Google Places suggestions, using the Maps key saved in site settings
    (it lives in the database, never in this public repo) */
 let ITgeo=null;
-const GEO={timer:0,seq:0,last:'',label:'',lib:null,token:null};
+const GEO={timer:0,seq:0,last:'',label:'',lib:null,token:null,at:'it'};
 const gmKey=()=>(S.settings.gmapsKey||'').trim();
 /* every entry has two notes, one each: note (first person) and note2 */
 const whoName=k=>String((k?S.settings.nameB:S.settings.nameA)||'').trim()||(k?'她':'他');
@@ -1142,22 +1142,29 @@ function gmLoad(){
   });
   return GEO.lib;
 }
+/* the same search serves the memory window (it) and the photo window (lb) */
+let LBgeo=null;
+const geo$=k=>$('#'+GEO.at+'-'+k);
+const geoNow=()=>GEO.at==='lb'?LBgeo:ITgeo;
+const geoSet=v=>{if(GEO.at==='lb') LBgeo=v;else ITgeo=v;};
+const geoOf=v=>v&&v.placeId?{placeId:v.placeId}:v&&v.lat!=null&&v.lng!=null?{lat:v.lat,lng:v.lng}:null;
+function geoShow(at,v){geoReset();GEO.at=at;GEO.label='';geoReset();geoSet(geoOf(v));drawGeo();}
 function drawGeo(){
-  const box=$('#it-geo-state');box.replaceChildren();
-  if(!ITgeo) return;
+  const box=geo$('geo-state');box.replaceChildren();
+  const at=geoNow();if(!at) return;
   box.append(h('span',{},'✓ 已定位'+(GEO.label?'：'+GEO.label:'')),
-    h('a',{href:mapUrl({...ITgeo,place:$('#it-place').value}),target:'_blank',rel:'noopener noreferrer'},'在地图上核对'),
-    h('button',{class:'edit-link',type:'button',onclick:()=>{ITgeo=null;drawGeo();}},'清除定位'));
+    h('a',{href:mapUrl({...at,place:geo$('place').value}),target:'_blank',rel:'noopener noreferrer'},'在地图上核对'),
+    h('button',{class:'edit-link',type:'button',onclick:()=>{geoSet(null);drawGeo();}},'清除定位'));
 }
-function geoReset(){clearTimeout(GEO.timer);GEO.seq++;GEO.last='';$('#it-geo-list').replaceChildren();}
-function geoNote(text){$('#it-geo-list').replaceChildren(h('div',{class:'muted'},text));}
+function geoReset(){clearTimeout(GEO.timer);GEO.seq++;GEO.last='';geo$('geo-list').replaceChildren();}
+function geoNote(text){geo$('geo-list').replaceChildren(h('div',{class:'muted'},text));}
 async function geoSearch(){
-  const q=$('#it-place').value.trim();
+  const q=geo$('place').value.trim();
   if(q.length<2){geoReset();return;}
   if(!gmKey()){geoNote('要用地点搜索，先在首页“设置”里填 Google Maps key。只写名字也可以保存。');return;}
   if(q===GEO.last) return;
   GEO.last=q;const seq=++GEO.seq;
-  if(!$('#it-geo-list .geo-opt')) geoNote('搜索中…');
+  if(!geo$('geo-list').querySelector('.geo-opt')) geoNote('搜索中…');
   const slow=setTimeout(()=>{if(seq===GEO.seq){GEO.last='';geoNote('Google 地图一直没回应，再打一个字试试。');}},8000);
   try{
     const {AutocompleteSuggestion,AutocompleteSessionToken}=await gmLoad();
@@ -1177,16 +1184,19 @@ function geoList(found){
   if(!found.length){geoNote('没找到匹配的地点。只写名字也可以直接保存。');return;}
   const list=found.map(l=>h('button',{type:'button',class:'geo-opt',onclick:()=>{
     const full=l.main.slice(0,80);
-    $('#it-place').value=full;ITgeo={placeId:l.placeId};GEO.label=l.main;
+    geo$('place').value=full;geoSet({placeId:l.placeId});GEO.label=l.main;
     geoReset();GEO.token=null;GEO.last=full;drawGeo();}},h('b',{},l.main),l.sub?h('small',{},l.sub):null));
   list.push(h('div',{class:'gm-attr',translate:'no'},'Google Maps'));
-  $('#it-geo-list').replaceChildren(...list);
+  geo$('geo-list').replaceChildren(...list);
 }
 function geoSoon(){clearTimeout(GEO.timer);GEO.timer=setTimeout(geoSearch,300);}
 /* don't search half-typed pinyin: wait for the input method to commit */
-$('#it-place').oninput=e=>{if(!e.isComposing) geoSoon();};
-$('#it-place').addEventListener('compositionend',geoSoon);
-$('#it-place').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!e.isComposing){clearTimeout(GEO.timer);GEO.last='';geoSearch();}}};
+for(const at of ['it','lb']){
+  const box=$('#'+at+'-place'),use=()=>{if(GEO.at!==at){geoReset();GEO.at=at;GEO.label='';}};
+  box.oninput=e=>{use();if(!e.isComposing) geoSoon();};
+  box.addEventListener('compositionend',()=>{use();geoSoon();});
+  box.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();use();if(!e.isComposing){clearTimeout(GEO.timer);GEO.last='';geoSearch();}}};
+}
 let IT=null;
 let itResetDel=()=>{};
 function openItem(it,cat){
@@ -1208,18 +1218,15 @@ function openItem(it,cat){
   }
   calOpen(it,day);
   $('#it-place').value=it?it.place||'':'';
-  ITgeo=it&&it.placeId?{placeId:it.placeId}:it&&it.lat!=null&&it.lng!=null?{lat:it.lat,lng:it.lng}:null;
-  geoReset();GEO.label='';drawGeo();if(VIS.on) visGo(0);
+  geoShow('it',it);if(VIS.on) visGo(0);
   $('#it-del').hidden=!it;itResetDel();
   $('#itemDlg').showModal();
 }
 /* several visits share the date and place boxes: VIS.list holds them all, VIS.i is the one being edited */
 const VIS={on:false,list:[],i:0};
-const geoOf=v=>v.placeId?{placeId:v.placeId}:v.lat!=null&&v.lng!=null?{lat:v.lat,lng:v.lng}:null;
 function visKeep(){if(VIS.on) VIS.list[VIS.i]={date:$('#it-date').value,place:$('#it-place').value.trim(),...(ITgeo||{})};}
 function visGo(i){
-  VIS.i=i;const v=VIS.list[i];$('#it-date').value=v.date||'';$('#it-place').value=v.place||'';ITgeo=geoOf(v);
-  geoReset();GEO.label='';drawGeo();drawCal();
+  VIS.i=i;const v=VIS.list[i];$('#it-date').value=v.date||'';$('#it-place').value=v.place||'';geoShow('it',v);drawCal();
 }
 function visStart(){
   visKeep();const now={place:$('#it-place').value.trim(),...(ITgeo||{})};
