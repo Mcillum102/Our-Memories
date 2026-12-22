@@ -124,7 +124,6 @@
 <dialog id="showDlg"><div class="dlg">
   <h3 id="sh-h">添加一部剧</h3>
   <label id="sh-q-wrap">搜剧名，选一张海报<input id="sh-q" type="search" autocomplete="off" placeholder="例如：黑镜"></label>
-  <p class="muted md-note" id="sh-nokey">在首页“设置”里填 TMDB key 后，这里可以直接搜海报。现在可以先自己上传。</p>
   <div class="md-results" id="sh-found"></div>
   <div class="sh-poster" id="sh-poster"></div>
   <input type="file" id="sh-file" accept="image/*" hidden>
@@ -277,7 +276,7 @@
   <label>副标题<textarea id="site-sub" rows="2" maxlength="120"></textarea></label>
   <label>我们的故事从哪天开始（可选，首页会显示天数）<input id="site-since" type="date"></label>
   <label>Google API key（地图、搜 YouTube 歌曲要用）<input id="site-gmaps" type="password" autocomplete="off" spellcheck="false"></label>
-  <label>TMDB API key（搜剧的海报用，可不填）<input id="site-tmdb" type="password" autocomplete="off" spellcheck="false"></label>
+  <label>TMDB API key（可不填；不填也能搜海报）<input id="site-tmdb" type="password" autocomplete="off" spellcheck="false"></label>
   <p class="muted" style="margin:0;font-size:12px"><span id="site-who"></span> <button class="edit-link" id="site-logout" type="button">退出登录</button></p>
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="site-cancel">取消</button><button class="btn primary" id="site-save">保存</button></div>
 </div></dialog>

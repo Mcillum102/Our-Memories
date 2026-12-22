@@ -1,7 +1,7 @@
 /* 听的歌（歌单 + 唱片机）和 看的剧（海报墙）。这两类不记日期地点，也不和相册联动。
    歌曲是 YouTube 嵌入播放（整首）。搜歌用 YouTube Data API（和地图同一个 Google key），
    没开通时直接粘 YouTube 链接也能加。播放器必须看得见（YouTube 的规定）。
-   海报来自 TMDB（要在“设置”里填自己的 key，存在数据库里，不进仓库），没有 key 也能自己传图。 */
+   海报来自 Bangumi（不用账号和 key）；在“设置”里填了 TMDB key（存在数据库里，不进仓库）就改用 TMDB。也能自己传图。 */
 window.Media=function(A){
   const {S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,CUR_YEAR}=A;
 
@@ -327,7 +327,16 @@ window.Media=function(A){
 
   /* ---------- 看的剧 ---------- */
   const tmdbKey=()=>(S.settings.tmdbKey||'').trim();
+  async function searchBangumi(q){ /* no account or key needed; types: 6 = live action, 2 = animation */
+    const r=await fetch('https://api.bgm.tv/v0/search/subjects?limit=12',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({keyword:q,filter:{type:[6,2]}})});
+    if(!r.ok) throw oops('海报网站暂时连不上，过一会儿再试，或者自己上传一张。');
+    return ((await r.json()).data||[]).filter(x=>!x.nsfw&&x.images&&x.images.common).slice(0,8).map(x=>({
+      tmdbId:null,title:x.name_cn||x.name||'',sub:[String(x.date||'').slice(0,4),x.platform].filter(Boolean).join(' · '),
+      poster:x.images.common,overview:String(x.summary||'').slice(0,400),url:'https://bgm.tv/subject/'+x.id}));
+  }
   async function searchShows(q){
+    if(!tmdbKey()) return searchBangumi(q);
     const key=tmdbKey(),token=key.startsWith('eyJ'); /* v4 read token 或 v3 key 都行 */
     const r=await fetch('https://api.themoviedb.org/3/search/multi?language=zh-CN&include_adult=false&query='+encodeURIComponent(q)+(token?'':'&api_key='+encodeURIComponent(key)),
       token?{headers:{Authorization:'Bearer '+key}}:undefined);
@@ -349,10 +358,10 @@ window.Media=function(A){
   const resetShowSearch=liveSearch($('#sh-q'),$('#sh-found'),searchShows,list=>{
     $('#sh-found').replaceChildren(h('div',{class:'sh-grid'},list.map(x=>h('button',{type:'button',class:'poster',onclick:()=>{
         E.pick={...x,posterId:null};$('#sh-title').value=x.title;
-        if(!$('#sh-url').value.trim()||/themoviedb\.org/.test($('#sh-url').value)) $('#sh-url').value=x.url;
+        if(!$('#sh-url').value.trim()||/themoviedb\.org|bgm\.tv/.test($('#sh-url').value)) $('#sh-url').value=x.url;
         resetShowSearch();drawPoster();}},
       h('span',{class:'poster-img'},h('img',{src:x.poster,alt:'',loading:'lazy'})),h('b',{},x.title),h('small',{},x.sub)))),
-      h('p',{class:'muted md-note'},'This product uses the TMDB API but is not endorsed or certified by TMDB.'));
+      h('p',{class:'muted md-note'},tmdbKey()?'This product uses the TMDB API but is not endorsed or certified by TMDB.':'海报和简介来自 Bangumi 番组计划'));
   },400);
   function editShow(it,category){
     E.it=it||null;E.cat=it?it.category:category;
@@ -360,7 +369,6 @@ window.Media=function(A){
     $('#sh-h').textContent=it?'编辑':'添加一部剧';
     $('#sh-title').value=it?it.title||'':'';$('#sh-note').value=it?it.note||'':'';$('#sh-url').value=it?it.url||'':'';
     resetShowSearch();
-    const can=!!tmdbKey();$('#sh-q-wrap').hidden=!can;$('#sh-nokey').hidden=can;
     drawPoster();$('#sh-del').hidden=!it;resetShowDel();
     $('#showDlg').showModal();
   }
@@ -400,7 +408,7 @@ window.Media=function(A){
       it.sub?h('div',{class:'muted'},it.sub):null,
       it.note?h('p',{class:'mem-note'},it.note):null,
       it.overview?h('p',{class:'muted sv-over'},it.overview):null,
-      safeUrl(it.url)?ext(it.url,/themoviedb\.org/.test(it.url)?'在 TMDB 看详情 ↗':'打开链接 ↗'):null].filter(Boolean));
+      safeUrl(it.url)?ext(it.url,/themoviedb\.org/.test(it.url)?'在 TMDB 看详情 ↗':/bgm\.tv/.test(it.url)?'在 Bangumi 看详情 ↗':'打开链接 ↗'):null].filter(Boolean));
   }
   function openShow(id){shown=id;drawShow();if(itemById(id)&&!$('#showView').open) $('#showView').showModal();}
   $('#sv-close').onclick=()=>$('#showView').close();
