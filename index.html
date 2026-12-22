@@ -76,7 +76,10 @@
     <label><span class="nm-a">他</span><textarea id="it-note" rows="2" maxlength="400" placeholder="印象最深的瞬间、当时的心情，想到什么写什么"></textarea></label>
     <label><span class="nm-b">她</span><textarea id="it-note2" rows="2" maxlength="400" placeholder="印象最深的瞬间、当时的心情，想到什么写什么"></textarea></label>
   </div>
-  <label>日期<input id="it-date" type="date"></label>
+  <div class="pick-row"><span class="muted">日期</span><div class="chips"><button type="button" class="chip" id="it-one">一天</button><button type="button" class="chip" id="it-many">好几天</button><button type="button" class="chip" id="it-times">好几次</button></div></div>
+  <div id="it-vis" class="cal" hidden></div>
+  <input id="it-date" type="date" aria-label="日期">
+  <div id="it-cal" class="cal" hidden></div>
   <label>地点（可不写）<input id="it-place" maxlength="80" autocomplete="off" placeholder="店名 / 地名，例如：Richmond Night Market"></label>
   <div id="it-geo-list"></div>
   <div id="it-geo-state"></div>
@@ -227,6 +230,7 @@
   <h3 id="mem-title"></h3>
   <div id="mem-info"></div>
   <div id="mem-photos" class="mem-photos"></div>
+  <div id="mem-pick" class="mem-pick"></div>
   <div id="mem-where"></div>
   <div class="dlg-actions">
     <button class="btn small" id="mem-edit" type="button">编辑</button>

@@ -728,3 +728,26 @@ button.month:hover{transform:translateY(-3px);border-color:var(--accent)}
 .tile-poster{display:block;align-self:start;padding:0;border:0;background:transparent;font:inherit;color:var(--muted);cursor:pointer}
 .tile-poster .tile-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;aspect-ratio:2/3;border:1.5px dashed var(--line);border-radius:10px;font-size:14px}
 .tile-poster:hover .tile-box{border-color:var(--sc);color:var(--ink)}
+
+/* choosing the photos shown in 照片精选 */
+.mem-pick{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
+.mem-pick:empty{display:none}
+.mem-photos>button{position:relative}
+.mem-photos.picking>button{opacity:.55}
+.mem-photos.picking>button.picked{opacity:1;outline:3px solid var(--accent);outline-offset:-3px}
+.pick-no{position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--accent);color:#fff;font-size:13px;font-weight:700}
+/* several days for one memory */
+.cal{display:flex;flex-direction:column;gap:8px}
+.cal[hidden]{display:none}
+.cal-h{display:flex;align-items:center;justify-content:space-between}
+.cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.cal-g span{font-size:12px;color:var(--muted)}
+.cal-g button{height:36px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--ink);font:inherit;font-size:14px;cursor:pointer;padding:0}
+.cal-g button:hover{border-color:var(--accent)}
+.cal-g .today{border-color:var(--line)}
+.cal-g .on{background:var(--ink);color:var(--bg)}
+.cal-g .from{outline:2px solid var(--accent);outline-offset:1px}
+.cal p{margin:0;font-size:13px}
+.mem-visit{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:13px;color:var(--muted);margin-top:6px}
+.mem-visit b{color:var(--ink);font-size:14px}
+#it-vis .edit-link{font-size:13px}
