@@ -887,14 +887,15 @@ function renderRecap(anim){
     const list=items.filter(i=>i.category===c).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
     const kind=kindOf(c),add=()=>openItem(null,c);
     if(kind==='show') list.sort((a,b)=>(a.order??a.createdAt??0)-(b.order??b.createdAt??0)); /* dragged into any order */
-    const grid=kind?media().section(kind,list,c):list.length?h('div',{class:'cards'},list.map(it=>itemCard(it))):
+    const bar=kind==='show'&&list.length?media().filters(list,()=>renderRecap(false)):null,seen=bar?list.filter(media().matches):list;
+    const grid=kind?media().section(kind,seen,c,list.length):list.length?h('div',{class:'cards'},list.map(it=>itemCard(it))):
       h('div',{class:'cards'},h('button',{class:'card card-add',type:'button',onclick:add},'这一类今年还没记，点这里加一条'));
-    if(list.length) folds.push(fold(grid,[y,S.recapMonth,c].join('|'),tile(kind==='show',kind==='music'?'＋ 做个歌单':'＋ 添加','','tile-add',add)));
+    if(list.length) folds.push(fold(grid,[y,S.recapMonth,c,bar?media().filterKey():''].join('|'),tile(kind==='show',kind==='music'?'＋ 做个歌单':'＋ 添加','','tile-add',add)));
     v.append(h('div',{class:'sec rv',style:'--sc:'+catColor(c)},
       h('div',{class:'sec-h'},h('i'),h('h2',{},c),h('span',{class:'n'},list.length?list.length+' 条':''),h('span',{class:'grow'}),
         h('button',{class:'btn small',type:'button',onclick:()=>openCat(c)},'改名'),
         h('button',{class:'btn small',type:'button',onclick:add},kind==='music'?'+ 歌单':'+ 添加')),
-      grid));
+      bar,grid));
   });
   folds.forEach(g=>g._fit()); /* needs the grids on the page to know how many fit in a row */
   if(photos.length) v.append(highlights(y,photos));

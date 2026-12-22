@@ -74,6 +74,23 @@ window.Media=function(A){
   }
   const posterSrc=it=>it.posterId?blobUrl(it.posterId):safeUrl(it.poster);
   const TYPES={tv:'电视剧',movie:'电影',variety:'综艺'},STATUS={done:'已看完',watching:'正在追',dropped:'没看完'};
+  /* entries saved before there were types: go by what the search said, otherwise a series */
+  const typeOf=it=>TYPES[it.type]?it.type:/电影|剧场版/.test(it.sub||'')?'movie':/综艺/.test(it.sub||'')?'variety':'tv';
+  const statusOf=it=>STATUS[it.status]?it.status:'none';
+  /* filters above the posters; the two rows work together */
+  const F={type:'',status:''};
+  const matches=it=>(!F.type||typeOf(it)===F.type)&&(!F.status||statusOf(it)===F.status);
+  const filterKey=()=>F.type+'/'+F.status;
+  function filters(list,redraw){
+    const row=(name,k,of,all,other,otherOf)=>{
+      const base=list.filter(it=>!F[other]||otherOf(it)===F[other]);
+      const chip=(v,label,n)=>h('button',{type:'button',class:'chip'+(F[k]===v?' on':''),'aria-pressed':String(F[k]===v),
+        onclick:()=>{F[k]=F[k]===v?'':v;redraw();}},label+' '+n);
+      return h('div',{class:'chips',role:'group','aria-label':name},chip('','全部',base.length),
+        Object.entries(all).filter(([v])=>v!=='none'||F[k]===v||list.some(it=>of(it)===v)).map(([v,label])=>chip(v,label,base.filter(it=>of(it)===v).length)));
+    };
+    return h('div',{class:'show-filters'},row('按类型','type',typeOf,TYPES,'status',statusOf),row('按进度','status',statusOf,{...STATUS,none:'没标'},'type',typeOf));
+  }
   const subLine=it=>[it.type==='tv'?'':TYPES[it.type],it.sub].filter(Boolean).join(' · ');
   const badge=it=>STATUS[it.status]?h('span',{class:'st st-'+it.status},STATUS[it.status]):null;
   function posterCard(it){
@@ -136,8 +153,9 @@ window.Media=function(A){
     S.items=S.items.map(x=>to.has(x.id)?{...x,order:to.get(x.id)}:x);A.changed();
     run(async()=>{for(const [id,order] of to) await S.db.doc('items/'+id).update({order});},'顺序已保存');
   }
-  function section(kind,list,category){
+  function section(kind,list,category,total){
     const add=()=>edit(null,category);
+    if(!list.length&&total) return h('div',{class:'posters'});
     if(!list.length) return h('div',{class:'cards'},h('button',{class:'card card-add',type:'button',onclick:add},
       kind==='music'?'还没有歌单，点这里做一个（比如“我们的 Top 10”）':'还没有记录，点这里加一部剧、电影或综艺'));
     return kind==='music'?h('div',{class:'cards'},list.map(playlistCard)):h('div',{class:'posters'},list.map(posterCard));
@@ -454,8 +472,8 @@ window.Media=function(A){
   },400);
   function editShow(it,category){
     E.it=it||null;E.cat=it?it.category:category;
-    E.pick=it?{poster:it.poster||'',posterId:it.posterId||null,sub:it.sub||'',overview:it.overview||'',tmdbId:it.tmdbId||null,type:it.type||''}:{};
-    E.status=it&&it.status||'';
+    E.pick=it?{poster:it.poster||'',posterId:it.posterId||null,sub:it.sub||'',overview:it.overview||'',tmdbId:it.tmdbId||null,type:typeOf(it)}:{type:F.type};
+    E.status=it?it.status||'':F.status==='none'?'':F.status; /* a new one starts as what is being looked at */
     $('#sh-h').textContent=it?'编辑':'添加剧 / 电影 / 综艺';
     $('#sh-title').value=it?it.title||'':'';$('#sh-note').value=it?it.note||'':'';$('#sh-note2').value=it?it.note2||'':'';$('#sh-url').value=it?it.url||'':'';
     resetShowSearch();
@@ -465,11 +483,13 @@ window.Media=function(A){
   $('#sh-file').onchange=async()=>{
     const f=$('#sh-file').files[0];$('#sh-file').value='';
     if(!f||!S.assets) return;
-    try{toast('上传中…');const {blob}=await prepImage(f);const up=await S.assets.upload(blob);E.pick={...E.pick,posterId:up.id,poster:''};drawPoster();toast('海报传好了');}
+    E.up=true;try{toast('上传中…');const {blob}=await prepImage(f);const up=await S.assets.upload(blob);E.pick={...E.pick,posterId:up.id,poster:''};drawPoster();toast('海报传好了');}
     catch(e){console.error(e);toast(e.message||'这张图传不上去');}
+    finally{E.up=false;}
   };
   $('#sh-cancel').onclick=()=>$('#showDlg').close();
   $('#sh-save').onclick=async()=>{
+    if(E.up){toast('海报还在上传，等一下再保存');return;}
     const title=$('#sh-title').value.trim();if(!title){toast('写个名字吧');return;}
     let url=$('#sh-url').value.trim();
     if(url&&!/^https?:\/\//i.test(url)) url='https://'+url;
@@ -479,6 +499,7 @@ window.Media=function(A){
       if(await save(E.it,E.cat,{title,note:$('#sh-note').value.trim(),note2:$('#sh-note2').value.trim(),url,poster:E.pick.poster||'',posterId:E.pick.posterId||null,
           sub:E.pick.sub||'',overview:E.pick.overview||'',tmdbId:E.pick.tmdbId||null,type:E.pick.type||'',status:E.status})){
         if(old&&old!==E.pick.posterId&&S.assets) S.assets.delete(old).catch(e=>console.error(e));
+        if(!E.it&&!matches({type:E.pick.type,sub:E.pick.sub,status:E.status})){F.type=F.status='';A.changed();} /* never hide what was just added */
         $('#showDlg').close();if($('#showView').open) drawShow();
       }
     }finally{E.busy=false;}
@@ -524,7 +545,7 @@ window.Media=function(A){
     if(A.kindOf(it?it.category:category)==='music') editList(it,category);else editShow(it,category);
   }
   return {
-    section,edit,
+    section,edit,filters,filterKey,matches,
     open(id){const it=itemById(id);if(!it) return;if(A.kindOf(it.category)==='music') openPlayer(id);else openShow(id);},
     refresh(){if($('#playerDlg').open) drawPlayer();if($('#showView').open) drawShow();},
     closeAll(){if($('#songDlg').open) $('#songDlg').close();if(dlg.open&&!isMini()) dismiss();if($('#showView').open) $('#showView').close();}, /* music keeps playing across pages */

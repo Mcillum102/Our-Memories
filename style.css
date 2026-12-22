@@ -649,6 +649,9 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 #showView .st{align-self:center}
 .pick-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .pick-row>span{min-width:4.5em;font-size:13px}
+/* filters above the posters */
+.show-filters{display:flex;flex-wrap:wrap;gap:8px 26px;margin:0 0 16px}
+.show-filters .chip{font-size:13px;padding:3px 12px}
 /* dragging a poster to a new place */
 .posters>.poster{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .posters>.poster.dragging{opacity:.3}
