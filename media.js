@@ -1,7 +1,7 @@
 /* 听的歌（歌单 + 唱片机）和 看的剧（海报墙）。这两类不记日期地点，也不和相册联动。
    歌曲是 YouTube 嵌入播放（整首）。搜歌用 YouTube Data API（和地图同一个 Google key），
    没开通时直接粘 YouTube 链接也能加。播放器必须看得见（YouTube 的规定）。
-   海报来自 Bangumi（不用账号和 key）；在“设置”里填了 TMDB key（存在数据库里，不进仓库）就改用 TMDB。也能自己传图。 */
+   海报来自 Bangumi 和中文维基百科（都不用账号和 key）；在“设置”里填了 TMDB key（存在数据库里，不进仓库）就改用 TMDB。也能自己传图。 */
 window.Media=function(A){
   const {S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,CUR_YEAR}=A;
 
@@ -335,8 +335,31 @@ window.Media=function(A){
       tmdbId:null,title:x.name_cn||x.name||'',sub:[String(x.date||'').slice(0,4),x.platform].filter(Boolean).join(' · '),
       poster:x.images.common,overview:String(x.summary||'').slice(0,400),url:'https://bgm.tv/subject/'+x.id}));
   }
+  /* 中文维基 has the posters of many new Chinese dramas that Bangumi does not list */
+  async function searchWiki(q){
+    const r=await fetch('https://zh.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&generator=search&gsrlimit=8&gsrsearch='+encodeURIComponent(q)+
+      '&prop=pageimages|extracts|description|info&piprop=thumbnail&pithumbsize=500&pilicense=any&exintro=1&explaintext=1&exsentences=3&exlimit=max&inprop=varianttitles&variant=zh-cn&uselang=zh-cn');
+    if(!r.ok) throw new Error('wiki '+r.status);
+    const SHOW=/(电视|電視)?(剧|劇)|电影|電影|影集|动画|動畫|动漫|综艺|綜藝|节目|節目/;
+    return ((((await r.json()).query||{}).pages)||[]).sort((a,b)=>a.index-b.index).filter(p=>{
+      if(!p.thumbnail) return false;
+      const d=p.description||'';
+      return d?SHOW.test(d)&&!/演员|演員/.test(d):/是[^。]{0,60}?(剧|劇|电影|電影|动画|動畫|综艺|綜藝)/.test(p.extract||'');
+    }).map(p=>({tmdbId:null,title:((p.varianttitles||{})['zh-cn']||p.title).replace(/\s*[（(][^（()）]*[)）]$/,''),
+      sub:[(/\d{4}/.exec(p.description||p.extract||'')||[])[0],'维基百科'].filter(Boolean).join(' · '),
+      poster:p.thumbnail.source,overview:(p.extract||'').slice(0,400),url:'https://zh.wikipedia.org/wiki/'+encodeURIComponent(p.title)}));
+  }
+  /* without a TMDB key: ask both, and when some titles match what was typed, drop the loose guesses */
+  async function searchOpen(q){
+    const res=await Promise.allSettled([searchBangumi(q),searchWiki(q)]);
+    if(res.every(x=>x.status==='rejected')) throw res[0].reason;
+    const [bgm,wiki]=res.map(x=>x.value||[]);
+    const key=t=>String(t).toLowerCase().replace(/[\s:：·]/g,''),want=key(q),hit=x=>key(x.title).includes(want);
+    const hits=[...bgm.filter(hit),...wiki.filter(x=>hit(x)&&!bgm.some(b=>key(b.title)===key(x.title)))];
+    return (hits.length?hits:[...bgm,...wiki]).slice(0,8);
+  }
   async function searchShows(q){
-    if(!tmdbKey()) return searchBangumi(q);
+    if(!tmdbKey()) return searchOpen(q);
     const key=tmdbKey(),token=key.startsWith('eyJ'); /* v4 read token 或 v3 key 都行 */
     const r=await fetch('https://api.themoviedb.org/3/search/multi?language=zh-CN&include_adult=false&query='+encodeURIComponent(q)+(token?'':'&api_key='+encodeURIComponent(key)),
       token?{headers:{Authorization:'Bearer '+key}}:undefined);
@@ -358,10 +381,10 @@ window.Media=function(A){
   const resetShowSearch=liveSearch($('#sh-q'),$('#sh-found'),searchShows,list=>{
     $('#sh-found').replaceChildren(h('div',{class:'sh-grid'},list.map(x=>h('button',{type:'button',class:'poster',onclick:()=>{
         E.pick={...x,posterId:null};$('#sh-title').value=x.title;
-        if(!$('#sh-url').value.trim()||/themoviedb\.org|bgm\.tv/.test($('#sh-url').value)) $('#sh-url').value=x.url;
+        if(!$('#sh-url').value.trim()||/themoviedb\.org|bgm\.tv|wikipedia\.org/.test($('#sh-url').value)) $('#sh-url').value=x.url;
         resetShowSearch();drawPoster();}},
       h('span',{class:'poster-img'},h('img',{src:x.poster,alt:'',loading:'lazy'})),h('b',{},x.title),h('small',{},x.sub)))),
-      h('p',{class:'muted md-note'},tmdbKey()?'This product uses the TMDB API but is not endorsed or certified by TMDB.':'海报和简介来自 Bangumi 番组计划'));
+      h('p',{class:'muted md-note'},tmdbKey()?'This product uses the TMDB API but is not endorsed or certified by TMDB.':'海报和简介来自 Bangumi 番组计划、维基百科'));
   },400);
   function editShow(it,category){
     E.it=it||null;E.cat=it?it.category:category;
@@ -408,7 +431,7 @@ window.Media=function(A){
       it.sub?h('div',{class:'muted'},it.sub):null,
       it.note?h('p',{class:'mem-note'},it.note):null,
       it.overview?h('p',{class:'muted sv-over'},it.overview):null,
-      safeUrl(it.url)?ext(it.url,/themoviedb\.org/.test(it.url)?'在 TMDB 看详情 ↗':/bgm\.tv/.test(it.url)?'在 Bangumi 看详情 ↗':'打开链接 ↗'):null].filter(Boolean));
+      safeUrl(it.url)?ext(it.url,/themoviedb\.org/.test(it.url)?'在 TMDB 看详情 ↗':/bgm\.tv/.test(it.url)?'在 Bangumi 看详情 ↗':/wikipedia\.org/.test(it.url)?'在维基百科看详情 ↗':'打开链接 ↗'):null].filter(Boolean));
   }
   function openShow(id){shown=id;drawShow();if(itemById(id)&&!$('#showView').open) $('#showView').showModal();}
   $('#sv-close').onclick=()=>$('#showView').close();
