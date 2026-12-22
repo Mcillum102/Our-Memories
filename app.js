@@ -898,7 +898,6 @@ function renderRecap(anim){
   });
   folds.forEach(g=>g._fit()); /* needs the grids on the page to know how many fit in a row */
   if(photos.length) v.append(highlights(y,photos));
-  v.append(h('div',{style:'text-align:center'},h('button',{class:'btn',type:'button',onclick:()=>openItem(null,'__new__')},'+ 新增一个 section')));
   reveal(v);
 }
 function monthGrid(y,items,photos){
@@ -1132,10 +1131,8 @@ function openItem(it,cat){
   $('#it-h').textContent=it?'编辑回忆':'添加一条回忆';
   const sel=$('#it-cat');sel.replaceChildren();
   photoCats().forEach(c=>sel.append(h('option',{value:c},c)));
-  sel.append(h('option',{value:'__new__'},'＋ 新建分类…'));
   const want=it?it.category:(cat||cats()[0]);
   sel.value=want;if(sel.value!==want) sel.value=cats()[0];
-  $('#it-newcat').value='';$('#it-newcat-wrap').hidden=sel.value!=='__new__';
   $('#it-title').value=it?it.title||'':'';
   $('#it-note').value=it?it.note||'':'';$('#it-note2').value=it?it.note2||'':'';
   /* a new memory starts in the year (and month) being looked at */
@@ -1151,20 +1148,15 @@ function openItem(it,cat){
   $('#it-del').hidden=!it;itResetDel();
   $('#itemDlg').showModal();
 }
-$('#it-cat').onchange=()=>{$('#it-newcat-wrap').hidden=$('#it-cat').value!=='__new__';};
 $('#it-cancel').onclick=()=>$('#itemDlg').close();
 $('#it-save').onclick=async()=>{
-  let category=$('#it-cat').value;
-  if(category==='__new__'){category=$('#it-newcat').value.trim();if(!category){toast('给新分类起个名字');return;}if(kindOf(category)){toast('这个分类已经有了');return;}}
+  const category=$('#it-cat').value;
   const title=$('#it-title').value.trim();
   if(!title){toast('写个名称吧');return;}
   const data={category,title,note:$('#it-note').value.trim(),note2:$('#it-note2').value.trim(),date:$('#it-date').value||isoDate(new Date()),place:$('#it-place').value.trim(),...(ITgeo||{}),
     createdAt:IT?IT.createdAt||Date.now():Date.now()};
   if(IT&&IT.sample) data.sample=true;
   const ok=await run(async()=>{
-    if(!cats().includes(category)){
-      await S.db.doc('settings/site').set({...S.settings,cats:[...(S.settings.cats||[]),category]});
-    }
     if(IT) await S.db.doc('items/'+IT.id).set(data);else await S.db.collection('items').add(data);
   },'已保存');
   if(ok){$('#itemDlg').close();S.recapYear=yearOf(data);Snd.play('pop');if(S.view==='recap')renderRecap(false);}
