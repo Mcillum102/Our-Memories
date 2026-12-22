@@ -95,7 +95,7 @@ window.Media=function(A){
   const badge=it=>STATUS[it.status]?h('span',{class:'st st-'+it.status},STATUS[it.status]):null;
   function posterCard(it){
     const src=posterSrc(it),line=subLine(it);
-    const el=h('button',{class:'poster',type:'button','data-id':it.id,onclick:()=>{if(!el._moved) openShow(it.id);}},
+    const el=h('button',{class:'poster',type:'button','data-id':it.id,onclick:()=>{if(!el._moved) A.grow(el.querySelector('img'),()=>openShow(it.id),()=>$('#sv-body .sv-poster'));}},
       h('span',{class:'poster-img'},src?h('img',{src,alt:'',loading:'lazy',draggable:'false'}):h('span',{},it.title||'（未命名）')),
       h('b',{},it.title||'（未命名）',it.sample?h('span',{class:'tag',style:'margin-left:6px'},'示例'):null),
       line?h('small',{},line):null,badge(it));
@@ -199,13 +199,14 @@ window.Media=function(A){
   }
   function setMode(k,v){MODE[k]=v;try{localStorage.setItem('pl-mode',JSON.stringify(MODE));}catch(e){}drawModes();}
   function ended(){
-    if(MODE.loop==='one'){play(P.i);return;}
+    if(BG.on||MODE.loop==='one'){play(P.i);return;}
     const j=nextIndex(1,MODE.loop==='all');if(j>=0) play(j);else want(false);
   }
   const deck=$('#pl-deck'),screen=$('#pl-video'),dlg=$('#playerDlg');
   const isMini=()=>dlg.classList.contains('mini');
   function want(on){P.wants=on;$('#pl-close').textContent=on?'收起':'关闭';}
-  function setPlaying(on){deck.classList.toggle('playing',on);$('#pl-play').textContent=on?'暂停':'播放';$('#pl-play').setAttribute('aria-pressed',String(on));}
+  function setPlaying(on){P.on=on;tell();deck.classList.toggle('playing',on);$('#pl-play').textContent=on?'暂停':'播放';$('#pl-play').setAttribute('aria-pressed',String(on));}
+  const tell=()=>document.dispatchEvent(new Event('bgm')); /* story.js shows what is playing */
   let apiP=null;
   function ytApi(){
     if(window.YT&&window.YT.Player) return Promise.resolve();
@@ -237,7 +238,7 @@ window.Media=function(A){
           if(e.data===1){want(true);fails=0;}else if(e.data===2) want(false);
           if(e.data===0) ended();
         }),
-        onError:live(()=>{setPlaying(false);const j=++fails<videoIds().length?nextIndex(1,MODE.loop!=='off'):-1;toast('这个视频不让在别的网站播'+(j>=0?'，跳到下一首':''));if(j>=0) play(j);else want(false);}),
+        onError:live(()=>{setPlaying(false);const j=++fails<videoIds().length?BG.on?playable(P.i,1,true):nextIndex(1,MODE.loop!=='off'):-1;toast('这个视频不让在别的网站播'+(j>=0?'，跳到下一首':''));if(j>=0) play(j);else want(false);}),
         onAutoplayBlocked:live(()=>{setPlaying(false);want(false);toast('点一下视频中间的播放键开始');}),
       }});
     }).catch(()=>{if(gen!==P.gen) return;P.making=false;toast('YouTube 播放器加载不出来，检查一下网络');});
@@ -296,7 +297,21 @@ window.Media=function(A){
     if(MODE.shuffle) reshuffle(mix(videoIds())[0]);
     const j=MODE.shuffle?songsNow().findIndex(s=>s.yt===order[0]):playable(-1,1,false);if(j>=0) play(j);
   }
-  function closePlayer(){dropPlayer();if(dlg.open) dlg.close();dlg.classList.remove('mini');}
+  function closePlayer(){BG.on=false;dropPlayer();if(dlg.open) dlg.close();dlg.classList.remove('mini','instory');tell();}
+  /* background music for the story: the first song of the year's list, repeating; same player, parked in the story's corner */
+  const BG={on:false};
+  const topList=items=>{const l=(items||[]).filter(it=>A.kindOf(it.category)==='music'&&(it.songs||[]).some(s=>s.yt));return l.find(it=>/top/i.test(it.title||''))||l[0]||null;};
+  function bgmPlay(id,i){
+    if(dlg.open&&!isMini()) dlg.close();
+    if(P.id!==id){dropPlayer();P.id=id;P.sig='';}
+    BG.on=true;P.i=i;drawPlayer();dlg.classList.add('mini','instory');if(!dlg.open) dlg.show();
+    fails=0;play(i);$('#story').focus({preventScroll:true});tell();
+  }
+  const bgm={
+    has:items=>!!topList(items),on:()=>BG.on,playing:()=>!!(BG.on&&P.on),now:()=>songsNow()[P.i]||null,play:bgmPlay,
+    start(items){const it=topList(items);if(it) bgmPlay(it.id,it.songs.findIndex(s=>s.yt));else if(dlg.open) closePlayer();},
+    stop(){if(BG.on) closePlayer();},
+  };
   $('#pl-play').onclick=()=>{
     const s=songsNow()[P.i];
     if(P.ready&&s&&s.yt===P.vid){if(P.yt.getPlayerState()===1) P.yt.pauseVideo();else P.yt.playVideo();return;}
@@ -545,7 +560,7 @@ window.Media=function(A){
     if(A.kindOf(it?it.category:category)==='music') editList(it,category);else editShow(it,category);
   }
   return {
-    section,edit,filters,filterKey,matches,
+    section,edit,filters,filterKey,matches,bgm,posterSrc,typeOf,badge,subLine,
     open(id){const it=itemById(id);if(!it) return;if(A.kindOf(it.category)==='music') openPlayer(id);else openShow(id);},
     refresh(){if($('#playerDlg').open) drawPlayer();if($('#showView').open) drawShow();},
     closeAll(){if($('#songDlg').open) $('#songDlg').close();if(dlg.open&&!isMini()) dismiss();if($('#showView').open) $('#showView').close();}, /* music keeps playing across pages */

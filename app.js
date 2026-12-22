@@ -41,7 +41,7 @@ function center(el){const r=el.getBoundingClientRect();return [r.left+r.width/2,
 const CUR_YEAR=new Date().getFullYear();
 const DEFAULT_CATS=['我们的经历','吃的东西','听的歌','看的剧','纪念日'];
 const MC_SECONDS=60;
-const S={db:null,assets:null,sample:null,sampleImg:false,dbState:'connecting',photos:[],items:[],quiz:[],notes:[],wishes:[],settings:{},loaded:{},
+const S={db:null,assets:null,sample:null,sampleImg:false,dbState:'connecting',photos:[],items:[],quiz:[],notes:[],thoughts:[],wishes:[],settings:{},loaded:{},
   view:'home',albumItem:null,albumYear:'all',albumMode:'wall',recapYear:CUR_YEAR,recapMonth:null,slow:false,uploading:'',sel:null,
   theme:'day',themeMode:Pref.get('theme','auto'),fxOn:Pref.get('fx',!REDUCE)};
 
@@ -126,6 +126,31 @@ const Snd={on:Pref.get('sound',false),ctx:null,
     }catch(e){}
   }};
 
+/* changes on the page are animated with the browser's view transitions; where they are missing, or effects are off, fn just runs */
+let vtNow=null;
+function morph(kind,fn){
+  const root=document.documentElement;
+  if(REDUCE||!S.fxOn||document.hidden||!document.startViewTransition){fn();return Promise.resolve();}
+  root.dataset.vt=kind;let ran=false;const once=()=>{if(!ran){ran=true;fn();}};
+  try{
+    const t=vtNow=document.startViewTransition(once),end=()=>{if(vtNow===t){vtNow=null;delete root.dataset.vt;}};
+    t.ready.catch(()=>{});t.updateCallbackDone.catch(e=>console.error(e));return t.finished.then(end,end);
+  }catch(e){delete root.dataset.vt;once();return Promise.resolve();}
+}
+/* a picture grows out of where it was tapped: from is the small one, to() finds the large one once fn has run */
+function grow(from,fn,to){
+  if(from) from.style.viewTransitionName='hero';
+  let big=null;
+  return morph('hero',()=>{if(from) from.style.viewTransitionName='';fn();big=to();if(big) big.style.viewTransitionName='hero';})
+    .then(()=>{if(from) from.style.viewTransitionName='';if(big) big.style.viewTransitionName='';});
+}
+/* posters slide to their new places when the list is filtered or unfolded */
+function glide(fn){
+  const mark=on=>$$('#v-recap .posters>.poster').filter(e=>!e.hidden).slice(0,48).forEach(e=>{e.style.viewTransitionName=on?'po-'+e.dataset.id:'';});
+  mark(true);
+  return morph('glide',()=>{mark(false);fn();mark(true);}).then(()=>mark(false));
+}
+
 /* scroll reveal */
 let io=null;
 function reveal(root){
@@ -181,8 +206,9 @@ function renderThemePanel(){
   const g=$('#tp-grid');g.replaceChildren();
   const rows=[['auto','自动',null],...T.ORDER.map(k=>[k,T.THEMES[k].name,T.THEMES[k].swatch])];
   rows.forEach(([k,name,sw])=>{
-    g.append(h('button',{class:'tp-i'+(S.themeMode===k?' on':''),type:'button',onclick:()=>{
-      S.themeMode=k;Pref.set('theme',k);applyTheme(true);Snd.play('pop');FX.confetti(innerWidth/2,innerHeight-110,50);}},
+    g.append(h('button',{class:'tp-i'+(S.themeMode===k?' on':''),type:'button',onclick:e=>{
+      const st=document.documentElement.style,[x,y]=center(e.currentTarget);st.setProperty('--vx',x+'px');st.setProperty('--vy',y+'px');
+      S.themeMode=k;Pref.set('theme',k);Snd.play('pop');morph('theme',()=>applyTheme(true)).then(()=>FX.confetti(innerWidth/2,innerHeight-110,50));}},
       h('span',{class:'tp-sw',style:sw?'background:linear-gradient(135deg,'+sw[0]+' 50%,'+sw[1]+' 50%)':'background:conic-gradient(#c8553d,#f2b84b,#7bd389,#7fd4ff,#e0457b,#c8553d)'}),name));
   });
   $('#tp-fx').checked=S.fxOn;$('#tp-snd').checked=Snd.on;
@@ -248,6 +274,7 @@ function photoTag(p){
   return h('span',{class:'ptag',role:'link',title:'回到回顾',onpointerdown:e=>e.stopPropagation(),
     onclick:e=>{e.stopPropagation();goMemory(first);}},'# '+itemById(first).title+(tags.length>1?' +'+(tags.length-1):'')+' ›');
 }
+const zoomLB=(el,id,list)=>grow($('img',el),()=>openLB(id,list),()=>$('#lb-img'));
 function polaroid(p,list,opts){
   opts=opts||{};
   const src=blobUrl(p.assetId);
@@ -260,8 +287,8 @@ function polaroid(p,list,opts){
   if(opts.pick){
     const paint=()=>{const on=opts.pick.has(p.id);el.classList.toggle('sel',on);el.setAttribute('aria-pressed',String(on));};
     paint();el.addEventListener('click',()=>{if(opts.pick.has(p.id))opts.pick.delete(p.id);else opts.pick.add(p.id);paint();drawSelBar();});
-  }else if(opts.drag) dragify(el,()=>openLB(p.id,list));
-  else el.addEventListener('click',()=>openLB(p.id,list));
+  }else if(opts.drag) dragify(el,()=>zoomLB(el,p.id,list));
+  else el.addEventListener('click',()=>zoomLB(el,p.id,list));
   return el;
 }
 function layoutWall(wall,list){
@@ -329,7 +356,7 @@ function renderHome(anim){
       h('div',{class:'actions'},
         h('a',{class:'btn primary big',href:'#album'},'添加照片'),
         h('button',{class:'btn big',type:'button',onclick:()=>openItem(null,null)},'写一条回忆'),
-        h('button',{class:'btn big',type:'button',onclick:()=>openStory(CUR_YEAR)},'看今年回顾'),
+        h('button',{class:'btn big',type:'button',onclick:e=>openStory(CUR_YEAR,null,e)},'看今年回顾'),
         h('button',{class:'edit-link',type:'button',onclick:openSite},'设置'))),
     scene);
   v.append(hero);
@@ -383,7 +410,7 @@ function renderHome(anim){
       h('div',{class:'yc-year'},CUR_YEAR),
       h('div',{class:'yc-counts'},cats().slice(0,6).map(c=>h('div',{},h('b',{},yr.filter(i=>i.category===c).length),c))),
       h('div',{class:'yc-actions'},
-        h('button',{class:'btn primary',type:'button',onclick:()=>openStory(CUR_YEAR)},'播放'),
+        h('button',{class:'btn primary',type:'button',onclick:e=>openStory(CUR_YEAR,null,e)},'播放'),
         h('a',{class:'btn',href:'#recap'},'看详情')))));
 
   const anySample=S.items.some(i=>i.sample)||S.quiz.some(q=>q.sample)||S.notes.some(n=>n.sample)||S.wishes.some(w=>w.sample);
@@ -909,13 +936,13 @@ function renderRecap(anim){
   let photos=sortedPhotos().filter(p=>yearOf(p)===y);
   v.append(h('div',{class:'page-h'},h('h1',{},y+(monthly?' 回顾':' 年度回顾')),h('span',{class:'grow'}),
     h('div',{class:'years',role:'group','aria-label':'选年份'},ys.map(yy=>h('button',{class:'yearbtn'+(yy===y?' on':''),type:'button','aria-pressed':String(yy===y),
-      onclick:()=>{S.recapYear=yy;S.recapMonth=null;renderRecap(false);}},yy,yy>FIRST_YEAR&&!monthOpen(yy,0)?h('span',{},'🔒'):null)))));
+      onclick:()=>{if(yy!==S.recapYear) morph(yy>S.recapYear?'next':'prev',()=>{S.recapYear=yy;S.recapMonth=null;renderRecap(false);});}},yy,yy>FIRST_YEAR&&!monthOpen(yy,0)?h('span',{},'🔒'):null)))));
   if(monthly){
     v.append(monthGrid(y,items,photos));
     if(locked){reveal(v);return;}
     if(S.recapMonth!=null){items=items.filter(i=>inMonth(i,y,S.recapMonth));photos=photos.filter(p=>monthOf(p)===S.recapMonth);}
   }
-  const play=h('button',{class:'playbtn',type:'button',onclick:()=>openStory(y)},'播放 '+y+' 回顾');
+  const play=h('button',{class:'playbtn',type:'button',onclick:e=>openStory(y,S.recapMonth,e)},'播放 '+(S.recapMonth!=null?(S.recapMonth+1)+' 月':y)+' 回顾');
   play.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>');
   v.append(play);
   v.append(h('div',{class:'recap-sum'},h('span',{},photos.length+' 张照片'),h('span',{},items.length+' 条回忆'),
@@ -925,7 +952,7 @@ function renderRecap(anim){
     const list=items.filter(i=>i.category===c).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
     const kind=kindOf(c),add=()=>openItem(null,c);
     if(kind==='show') list.sort((a,b)=>(a.order??a.createdAt??0)-(b.order??b.createdAt??0)); /* dragged into any order */
-    const bar=kind==='show'&&list.length?media().filters(list,()=>renderRecap(false)):null,seen=bar?list.filter(media().matches):list;
+    const bar=kind==='show'&&list.length?media().filters(list,()=>glide(()=>renderRecap(false))):null,seen=bar?list.filter(media().matches):list;
     const grid=kind?media().section(kind,seen,c,list.length):list.length?h('div',{class:'cards'},list.map(it=>itemCard(it))):
       h('div',{class:'cards'},h('button',{class:'card card-add',type:'button',onclick:add},photoFirst(c)?'还没有照片，点这里加'+(isDay(c)?'一个节日或纪念日':'一道吃的'):'这一类今年还没记，点这里加一条'));
     if(list.length) folds.push(fold(grid,[y,S.recapMonth,c,bar?media().filterKey():''].join('|'),tile(kind==='show',kind==='music'?'＋ 做个歌单':'＋ 添加','','tile-add',add)));
@@ -962,7 +989,7 @@ function tile(poster,title,sub,cls,onclick){
 /* one row (or a few on a phone) by default; the last slot shows the real next entry, blurred at the edge, and opens the rest */
 function fold(grid,key,addTile){
   const cards=[...grid.children];
-  const flip=open=>{if(open) OPENED.add(key);else OPENED.delete(key);grid._fit();};
+  const flip=open=>glide(()=>{if(open) OPENED.add(key);else OPENED.delete(key);grid._fit();});
   const less=tile(grid.classList.contains('posters'),'收起','','tile-less',()=>flip(false));
   const rest=h('small',{});
   const veil=h('span',{class:'peek-more',role:'button',tabindex:'0',
@@ -1373,72 +1400,14 @@ itResetDel=twoStep($('#it-del'),async()=>{
   if(await run(()=>S.db.doc('items/'+IT.id).delete(),'已删除')) $('#itemDlg').close();
 });
 
-/* ---------- story (Wrapped-style recap) ---------- */
-const ST={slides:[],i:0,acc:0,paused:false,timer:null};
-function slide(pal,inner,hint){
-  return h('div',{class:'sl',style:'--g1:'+pal[0]+';--g2:'+pal[1]+';--g3:'+pal[2]},inner,hint?h('div',{class:'hint'},hint):null);
-}
-function buildSlides(year){
-  const items=S.items.filter(i=>inYear(i,year)),photos=sortedPhotos().filter(p=>yearOf(p)===year);
-  const th=T.THEMES[S.theme];
-  const pal=[['#3a2a6b','#12091f','#ffd166'],['#12405a','#07161f','#7fd4ff'],['#6b2a3f','#1f0a12','#ff9db8'],['#1f5a3f','#07160e','#8fd4a6'],['#6b4a1f','#1a1007','#ffcf5c'],['#4a2a6b','#12091f','#d49be0']];
-  const slides=[];
-  slides.push({dur:5000,build:()=>slide(pal[0],h('div',{class:'sl-in'},h('div',{class:'kick'},'这一年'),h('div',{class:'bigyear',id:'st-year'},year-12),h('h2',{style:'margin-top:10px'},'年度回顾')),'点右边继续 · 点左边返回'),
-    enter:()=>countUp($('#st-year'),year,1800,year-12)});
-  const active=cats().filter(c=>items.some(i=>i.category===c)).length;
-  slides.push({dur:5200,build:()=>slide(pal[1],h('div',{class:'sl-in'},h('h2',{},'这一年，我们留下了'),
-    h('div',{class:'nums'},[[photos.length,'张照片'],[items.length,'条回忆'],[active,'个板块']].map(([n,l],i)=>h('div',{style:'--i:'+i},h('b',{'data-n':n},0),h('span',{},l)))))),
-    enter:()=>$$('#story-stage .nums b').forEach(b=>countUp(b,+b.dataset.n,1500))});
-  cats().forEach((c,ci)=>{
-    const list=items.filter(i=>i.category===c).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
-    if(!list.length) return;
-    const p=pal[(ci+2)%pal.length],shown=list.slice(0,6);
-    slides.push({dur:3600+shown.length*700,build:()=>slide(p,h('div',{class:'sl-in'},h('div',{class:'kick'},list.length+' 条'),h('h2',{},c),
-      h('div',{class:'items'},shown.map((it,i)=>h('div',{style:'--i:'+i},h('b',{},it.title),h('span',{},[it.date?fmtDays(it):'',placeNames(it).length?'📍'+placeNames(it).join('、'):'',it.songs?it.songs.length+' 首':'',it.sub||'',it.note||'',it.note2||''].filter(Boolean).join('  ·  ')))),
-      list.length>6?h('div',{class:'more'},'还有 '+(list.length-6)+' 条…'):null)))});
-  });
-  if(photos.length){
-    const pick=photos.slice(0,9);
-    slides.push({dur:6200,build:()=>slide(pal[4],h('div',{class:'sl-in'},h('h2',{},'定格的瞬间'),
-      h('div',{class:'mosaic'},pick.map((p,i)=>h('img',{src:blobUrl(p.assetId),alt:'',style:'--i:'+i+';--rot:'+rot(p.id)+'deg'})))))});
-  }
-  slides.push({dur:Infinity,build:()=>slide(pal[5],h('div',{class:'sl-in'},h('div',{class:'kick'},year+''),h('h2',{},th.fest?th.greet:'谢谢这一年'),
-    h('p',{style:'opacity:.8;font-size:18px;margin:0 0 6px'},th.fest?th.sub:'下一年，也一起记下来。'),
-    h('button',{class:'btn primary big',type:'button',onclick:closeStory},'收下这份回顾'))),
-    enter:()=>{Snd.play('ok');FX.confetti(innerWidth/2,innerHeight*.6,110);setTimeout(()=>FX.confetti(innerWidth*.25,innerHeight*.7,60),350);setTimeout(()=>FX.confetti(innerWidth*.75,innerHeight*.7,60),600);}});
-  return slides;
-}
-function openStory(year){
-  const hasData=S.items.some(i=>inYear(i,year))||S.photos.some(p=>yearOf(p)===year);
-  if(!hasData){toast(year+' 年还没有内容，先去加几条回忆吧');return;}
-  ST.slides=buildSlides(year);ST.paused=false;$('#story-pause').textContent='暂停';
-  $('#story-bars').replaceChildren(...ST.slides.map(()=>h('i',{},h('b'))));
-  $('#story').hidden=false;document.body.style.overflow='hidden';
-  clearInterval(ST.timer);
-  ST.timer=setInterval(()=>{
-    if(ST.paused) return;
-    const sl=ST.slides[ST.i];ST.acc+=50;
-    const bar=$('#story-bars').children[ST.i];if(bar) bar.firstChild.style.width=(isFinite(sl.dur)?Math.min(100,ST.acc/sl.dur*100):100)+'%';
-    if(isFinite(sl.dur)&&ST.acc>=sl.dur) stGo(ST.i+1);
-  },50);
-  stGo(0);
-}
-function stGo(i){
-  if(i<0) i=0;
-  if(i>=ST.slides.length){closeStory();return;}
-  ST.i=i;ST.acc=0;
-  [...$('#story-bars').children].forEach((b,k)=>{b.firstChild.style.width=k<i?'100%':'0';});
-  const sl=ST.slides[i];$('#story-stage').replaceChildren(sl.build());
-  if(sl.enter) sl.enter();
-}
-function closeStory(){clearInterval(ST.timer);ST.timer=null;$('#story').hidden=true;document.body.style.overflow='';$('#story-stage').replaceChildren();}
-$('#story-x').onclick=closeStory;
-$('#story-l').onclick=()=>stGo(ST.i-1);$('#story-r').onclick=()=>stGo(ST.i+1);
-$('#story-pause').onclick=()=>{ST.paused=!ST.paused;$('#story-pause').textContent=ST.paused?'继续':'暂停';};
+/* ---------- story: the page-by-page recap (story.js) ---------- */
+let STORY=null;
+function story(){return STORY||(STORY=window.Story({S,h,$,$$,run,toast,FX,Snd,Pref,T,REDUCE,PICKS,blobUrl,itemById,noteRows,whoName,twoStep,countUp,rot,cats,kindOf,isFood,media,photosOf,sortedPhotos,front,
+  inYear,inMonth,yearOf,monthOf,visitsOf,placeNames,fmtDay,fmtDays,fmtFull}));}
+function openStory(year,month,e){story().open(year,month,e&&e.currentTarget);}
 document.addEventListener('keydown',e=>{
-  if(!$('#story').hidden){
-    if(e.key==='Escape') closeStory();else if(e.key==='ArrowRight'||e.key===' '){e.preventDefault();stGo(ST.i+1);}else if(e.key==='ArrowLeft') stGo(ST.i-1);
-  }else if(!$('#show').hidden){
+  if(STORY&&STORY.key(e)) return;
+  if(!$('#show').hidden){
     if(e.key==='Escape') closeShow();else if(e.key==='ArrowRight') showStep(1);else if(e.key==='ArrowLeft') showStep(-1);else if(e.key===' '){e.preventDefault();$('#show-pause').click();}
   }else if($('#lb').open&&!/INPUT|TEXTAREA/.test(document.activeElement.tagName)){
     if(e.key==='ArrowLeft') lbStep(-1);else if(e.key==='ArrowRight') lbStep(1);
@@ -1855,7 +1824,7 @@ async function clearSamples(){
 
 /* ---------- 听的歌 / 看的剧 (media.js) ---------- */
 let MD=null;
-function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,CUR_YEAR,whoName,noteRows,changed:rerender}));}
+function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,CUR_YEAR,whoName,noteRows,grow,changed:rerender}));}
 
 /* ---------- routing & render ---------- */
 const VIEWS=['home','album','quiz','recap','corner'];
@@ -1885,9 +1854,9 @@ function show(scroll){
 let queued=false;
 function rerender(){
   if(queued) return;queued=true;
-  requestAnimationFrame(()=>{queued=false;renderHeader();renderView(false);if($('#memDlg').open) drawMem();if(MD) MD.refresh();});
+  requestAnimationFrame(()=>{queued=false;renderHeader();renderView(false);if($('#memDlg').open) drawMem();if(MD) MD.refresh();if(STORY) STORY.refresh();});
 }
-window.addEventListener('hashchange',()=>show());
+window.addEventListener('hashchange',()=>{const from=VIEWS.indexOf(S.view),to=VIEWS.indexOf(routeFromHash());if(from===to) show();else morph(to>from?'next':'prev',()=>show());});
 let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(S.view==='home')renderHome(false);},250);});
 
 /* ---------- connect ---------- */
@@ -1901,7 +1870,9 @@ function subscribe(){
   const onErr=e=>{console.error(e);clearTimeout(slowT);toast(errMsg(e));};
   const list=key=>db.collection(key).onSnapshot(snap=>{
     const arr=snap.docs.map(d=>({id:d.id,...d.data()}));
-    const s=JSON.stringify(arr);const changed=sig[key]!==s;sig[key]=s;S[key]=arr;
+    const s=JSON.stringify(arr);const changed=sig[key]!==s;sig[key]=s;
+    if(key==='notes'){S.notes=arr.filter(n=>n.kind!=='recap');S.thoughts=arr.filter(n=>n.kind==='recap');} /* thoughts written in the story live beside the paper notes */
+    else S[key]=arr;
     if(!snap.metadata.fromCache) markLoaded(key);
     if(changed||!S.loaded[key]) rerender();
   },onErr);

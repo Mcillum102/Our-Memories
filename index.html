@@ -304,12 +304,24 @@
 </div></dialog>
 
 <!-- Recap 故事 -->
-<div class="overlay" id="story" hidden>
-  <div class="story-bars" id="story-bars"></div>
-  <button class="ov-p" id="story-pause" type="button">暂停</button>
-  <button class="ov-x" id="story-x" type="button" aria-label="关闭">×</button>
+<div class="overlay" id="story" hidden tabindex="-1" role="dialog" aria-modal="true" aria-label="回顾放映">
   <div id="story-stage"></div>
-  <div class="story-hit l" id="story-l"></div><div class="story-hit r" id="story-r"></div>
+  <div class="story-bars" id="story-bars"></div>
+  <button class="ov-x" id="story-x" type="button" aria-label="关闭">×</button>
+  <button class="st-side l" id="story-l" type="button" aria-label="上一页">‹</button>
+  <button class="st-side r" id="story-r" type="button" aria-label="下一页">›</button>
+  <div class="st-foot">
+    <div class="st-thoughts" id="story-thoughts" aria-live="polite"></div>
+    <div class="st-dock" id="story-dock">
+      <div class="st-say">
+        <div class="st-who" id="story-who" role="group" aria-label="你是谁"><button type="button" data-who="A"></button><button type="button" data-who="B"></button></div>
+        <input id="story-in" maxlength="140" autocomplete="off" enterkeyhint="send" aria-label="写一句想法">
+        <button class="btn small primary" id="story-send" type="button">发送</button>
+        <div class="st-emoji" id="story-emoji"></div>
+      </div>
+      <div class="st-nav"><button class="btn small" id="story-prev" type="button">上一页</button><span id="story-n"></span><button class="btn small" id="story-next" type="button">下一页</button><button class="st-music" id="story-music" type="button" hidden></button></div>
+    </div>
+  </div>
 </div>
 
 <!-- 幻灯片放映 -->
@@ -336,6 +348,7 @@
 <script src="supabase-shim.js"></script>
 <script src="texts.js"></script>
 <script src="media.js"></script>
+<script src="story.js"></script>
 <script src="app.js"></script>
 
 
