@@ -691,3 +691,11 @@ button.month:hover{transform:translateY(-3px);border-color:var(--accent)}
 .month.on{border-color:var(--accent);background:var(--accent-soft)}
 .month.locked{border-style:dashed;opacity:.6}
 @media (max-width:640px){.months{grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.month{min-height:96px}}
+
+/* 回顾 sections: the add / show-more boxes at the end of a row */
+.fold>[hidden]{display:none!important}
+.card.tile{flex-direction:column;gap:4px;font:inherit;font-size:14px}
+.tile small{font-size:12px;opacity:.75}
+.tile-poster{display:block;align-self:start;padding:0;border:0;background:transparent;font:inherit;color:var(--muted);cursor:pointer}
+.tile-poster .tile-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;aspect-ratio:2/3;border:1.5px dashed var(--line);border-radius:10px;font-size:14px}
+.tile-poster:hover .tile-box{border-color:var(--sc);color:var(--ink)}

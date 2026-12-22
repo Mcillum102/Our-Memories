@@ -882,15 +882,20 @@ function renderRecap(anim){
   v.append(play);
   v.append(h('div',{class:'recap-sum'},h('span',{},photos.length+' 张照片'),h('span',{},items.length+' 条回忆'),
     cats().filter(c=>items.some(i=>i.category===c)).map(c=>h('span',{},c+' '+items.filter(i=>i.category===c).length))));
+  const folds=[];
   cats().forEach(c=>{
     const list=items.filter(i=>i.category===c).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+    const kind=kindOf(c),add=()=>openItem(null,c);
+    const grid=kind?media().section(kind,list,c):list.length?h('div',{class:'cards'},list.map(it=>itemCard(it))):
+      h('div',{class:'cards'},h('button',{class:'card card-add',type:'button',onclick:add},'这一类今年还没记，点这里加一条'));
+    if(list.length) folds.push(fold(grid,[y,S.recapMonth,c].join('|'),tile(kind==='show',kind==='music'?'＋ 做个歌单':'＋ 添加','','tile-add',add)));
     v.append(h('div',{class:'sec rv',style:'--sc:'+catColor(c)},
       h('div',{class:'sec-h'},h('i'),h('h2',{},c),h('span',{class:'n'},list.length?list.length+' 条':''),h('span',{class:'grow'}),
         h('button',{class:'btn small',type:'button',onclick:()=>openCat(c)},'改名'),
-        h('button',{class:'btn small',type:'button',onclick:()=>openItem(null,c)},kindOf(c)==='music'?'+ 歌单':'+ 添加')),
-      kindOf(c)?media().section(kindOf(c),list,c):list.length?h('div',{class:'cards'},list.map(it=>itemCard(it))):
-        h('div',{class:'cards'},h('button',{class:'card card-add',type:'button',onclick:()=>openItem(null,c)},'这一类今年还没记，点这里加一条'))));
+        h('button',{class:'btn small',type:'button',onclick:add},kind==='music'?'+ 歌单':'+ 添加')),
+      grid));
   });
+  folds.forEach(g=>g._fit()); /* needs the grids on the page to know how many fit in a row */
   if(photos.length) v.append(highlights(y,photos));
   v.append(h('div',{style:'text-align:center'},h('button',{class:'btn',type:'button',onclick:()=>openItem(null,'__new__')},'+ 新增一个 section')));
   reveal(v);
@@ -908,6 +913,29 @@ function monthGrid(y,items,photos){
         h('b',{},(m+1)+' 月'),h('small',{},[np?np+' 张照片':'',ni?ni+' 条回忆':''].filter(Boolean).join(' · ')||'还没记东西'));
     })));
 }
+/* A section shows about one row (at least 4 slots). While there is room the last box adds another entry;
+   once it is full that box becomes 显示更多. */
+const OPENED=new Set();
+function tile(poster,title,sub,cls,onclick){
+  const text=[h('b',{},title),h('small',{},sub)];
+  return h('button',{type:'button',class:(poster?'tile tile-poster ':'card card-add tile ')+cls,onclick},poster?h('span',{class:'tile-box'},text):text);
+}
+function fold(grid,key,addTile){
+  const cards=[...grid.children];
+  const more=tile(grid.classList.contains('posters'),'显示更多','','tile-more',()=>{if(OPENED.has(key)) OPENED.delete(key);else OPENED.add(key);grid._fit();});
+  grid.append(addTile,more);grid.classList.add('fold');
+  grid._fit=()=>{
+    if(!grid.offsetParent) return;
+    const cols=getComputedStyle(grid).gridTemplateColumns.split(' ').length||1,slots=cols*Math.ceil(4/cols);
+    const full=cards.length>=slots,open=OPENED.has(key),shown=full&&!open?slots-1:cards.length;
+    cards.forEach((c,i)=>{c.hidden=i>=shown;});
+    addTile.hidden=full&&!open;more.hidden=!full;
+    more.querySelector('b').textContent=open?'收起':'显示更多';
+    more.querySelector('small').textContent=open?'':'还有 '+(cards.length-shown)+' 个';
+  };
+  return grid;
+}
+window.addEventListener('resize',()=>$$('#v-recap .fold').forEach(g=>g._fit()));
 /* 照片精选: one pile per tag, at most five photos showing */
 const PILE=[[-2,0,0],[6,11,3],[-8,-12,6],[11,17,10],[-13,-18,12]]; /* rotation, x, y of each sheet from the top down */
 function pile(title,list,go){
