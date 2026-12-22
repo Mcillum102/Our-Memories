@@ -72,8 +72,10 @@
 <!-- 回忆条目 -->
 <dialog id="itemDlg"><div class="dlg">
   <h3 id="it-h">添加一条回忆</h3>
-  <label>分类<select id="it-cat"></select></label>
-  <label>名称<input id="it-title" maxlength="60" placeholder="地点 / 菜 / 歌 / 剧的名字"></label>
+  <label id="it-cat-wrap">分类<select id="it-cat"></select></label>
+  <div id="it-photos" class="it-photos" hidden></div>
+  <input type="file" id="it-file" accept="image/*" multiple hidden>
+  <label>名称<input id="it-title" maxlength="60"></label>
   <div class="two-notes"><p class="muted">各写一段评论</p>
     <label><span class="nm-a">他</span><textarea id="it-note" rows="2" maxlength="400" placeholder="印象最深的瞬间、当时的心情，想到什么写什么"></textarea></label>
     <label><span class="nm-b">她</span><textarea id="it-note2" rows="2" maxlength="400" placeholder="印象最深的瞬间、当时的心情，想到什么写什么"></textarea></label>
@@ -85,6 +87,7 @@
   <label>地点（可不写）<input id="it-place" maxlength="80" autocomplete="off" placeholder="店名 / 地名，例如：Richmond Night Market"></label>
   <div id="it-geo-list"></div>
   <div id="it-geo-state"></div>
+  <label id="it-visnote-wrap" hidden><span id="it-visnote-h">这一次的 notes</span><textarea id="it-visnote" rows="2" maxlength="400" placeholder="这一次发生了什么"></textarea></label>
   <div class="dlg-actions">
     <button class="btn danger small" id="it-del" hidden>删除</button>
     <span class="grow"></span>

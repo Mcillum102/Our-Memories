@@ -751,3 +751,22 @@ button.month:hover{transform:translateY(-3px);border-color:var(--accent)}
 .mem-visit{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;font-size:13px;color:var(--muted);margin-top:6px}
 .mem-visit b{color:var(--ink);font-size:14px}
 #it-vis .edit-link{font-size:13px}
+/* photos in the 吃的东西 form */
+.it-photos[hidden]{display:none}
+.it-photos{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.fp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;width:100%}
+.fp-grid span,.fp-add{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden}
+.fp-grid img{width:100%;height:100%;object-fit:cover;display:block}
+.fp-grid span button{position:absolute;top:4px;right:4px;width:24px;height:24px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:15px;line-height:1;cursor:pointer}
+.fp-add{border:1.5px dashed var(--line);background:transparent;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.fp-add:hover{border-color:var(--accent)}
+.food-cover{display:block;width:calc(100% + 32px);max-width:none;margin:-13px -16px 11px;aspect-ratio:4/3;object-fit:cover;border-radius:7px 11px 0 0}
+.food-card .edit{background:var(--bg)}
+/* tags of each section kept apart */
+.tagrow{display:flex;gap:6px 12px;align-items:baseline;margin-top:12px;flex-wrap:wrap}
+.tagrow>b{font-size:13px;padding-left:9px;border-left:4px solid var(--sc)}
+.tagrow .tagchips{margin:0}
+.stackset{margin-top:20px}
+.stackset>h3{margin:0;font-size:15px;padding-left:9px;border-left:4px solid var(--sc,var(--line))}
+.ltag{border-color:var(--sc)!important}
+.mem-visit p{flex-basis:100%;margin:2px 0 4px;color:var(--ink);font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
