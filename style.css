@@ -252,7 +252,6 @@ main{position:relative;z-index:2;max-width:1100px;margin:0 auto;padding:84px 20p
 .ul-grid span{aspect-ratio:1;border-radius:8px;overflow:hidden;background:var(--line)}
 .ul-grid img{width:100%;height:100%;object-fit:cover;display:block}
 #ulDlg .dlg{max-height:90vh;overflow:auto;grid-template-columns:minmax(0,1fr)}
-#ul-tags:empty{display:none}
 .pol .pick{position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.35);border:2px solid #fff;color:transparent;font-size:16px}
 .pol.sel{outline:4px solid var(--accent);outline-offset:2px}
 .pol.sel .pick{background:var(--accent);color:#fff}
@@ -303,8 +302,6 @@ body:has(#selbar) .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
 .mapframe{display:block;width:100%;height:220px;border:1px solid var(--line);border-radius:14px;margin-top:12px}
 .lb-tagbox{display:grid;gap:6px;font-size:13px}
 #lb-tags{display:flex;gap:6px;flex-wrap:wrap}
-#lb-pick{display:grid;gap:8px}
-#lb-pick:empty{display:none}
 .newtag{display:flex;gap:8px;align-items:center}
 .newtag input{flex:1;min-width:0}
 .ltag{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;overflow:hidden}
@@ -839,7 +836,7 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 .stack b{font-size:15px;max-width:100%;overflow-wrap:anywhere;text-align:center}
 .stack small{color:var(--muted);font-size:12px}
 @media (max-width:420px){.stacks{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 14px}}
-.player .dlg-actions{position:sticky;bottom:-20px;margin:0 -24px -20px;padding:12px 24px 18px;background:var(--surface);z-index:2}
+.dlg>.dlg-actions{position:sticky;bottom:-20px;margin:0 -24px -20px;padding:12px 24px 18px;background:var(--surface);z-index:2}
 .wish-add input{min-width:0}
 .wish-add .btn{flex:none}
 
@@ -915,7 +912,7 @@ button.month:hover{transform:translateY(-3px);border-color:var(--accent)}
 .it-photos[hidden]{display:none}
 .it-photos{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
 .fp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px;width:100%}
-.fp-grid span,.fp-add{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden}
+.fp-grid .fp-cell>span,.fp-add{position:relative;display:block;aspect-ratio:1;border-radius:10px;overflow:hidden}
 .fp-grid img{width:100%;height:100%;object-fit:cover;display:block}
 .fp-grid span button{position:absolute;top:4px;right:4px;width:24px;height:24px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:15px;line-height:1;cursor:pointer}
 .fp-add{border:1.5px dashed var(--line);background:transparent;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
@@ -946,3 +943,41 @@ html[data-vt] .view.on{animation:none}
 body:has(#story:not([hidden])) .toast{bottom:auto;top:calc(64px + env(safe-area-inset-top))}
 @media (max-width:760px){.st-bub{font-size:13.5px;padding:5px 6px 5px 11px}.st-thoughts:not(.all){flex-flow:row wrap;align-items:center;justify-content:space-between;padding:2px 12px 7px}.st-thoughts:not(.all) .st-more{order:2;padding:4px 10px}.st-thoughts:not(.all) .st-bub{max-width:70%}.st-thoughts:not(.all) .st-bub>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 #story .st{background:color-mix(in srgb,var(--st) 60%,transparent);color:#fff}
+/* choosing a tag, one level at a time */
+.tk{display:grid;gap:8px}.tk[hidden],.tk-got[hidden]{display:none}
+.tk-head{display:flex;align-items:center;gap:10px;font-size:14px}
+.tk-back{border:0;background:none;color:var(--accent);font:inherit;font-size:14px;padding:6px 8px 6px 0;cursor:pointer;white-space:nowrap}
+.tk-list{display:grid;gap:2px;max-height:min(300px,42vh);overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:14px;padding:4px}
+.tk-list:empty{display:none}
+.tk-row{display:flex;align-items:center;gap:11px;width:100%;min-height:46px;padding:5px 10px;border:0;border-radius:10px;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.tk-row:hover:not(:disabled),.tk-row:focus-visible{background:color-mix(in srgb,var(--ink) 9%,transparent)}
+.tk-row:disabled{cursor:default;opacity:.65}
+.tk-row img{width:36px;height:36px;border-radius:8px;object-fit:cover;flex:none}
+.tk-dot{width:10px;height:10px;border-radius:50%;background:var(--sc,var(--line));flex:none;margin:0 3px}
+.tk-row>span{flex:1;min-width:0}.tk-row b{display:block;font-size:14.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-row small{display:block;font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tk-row em{font-style:normal;font-size:12px;padding:2px 8px;border-radius:999px;background:color-mix(in srgb,var(--accent) 18%,transparent);white-space:nowrap}
+.tk-row u{text-decoration:none;font-size:19px;color:var(--muted)}
+.tk-row.plus b{color:var(--accent)}
+.tk-none{margin:0;padding:10px;font-size:13.5px}
+.tk-form{justify-self:start;font-size:13px;text-align:left}
+.tk-got{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px}.tk-got .ltag>span{padding:6px 14px;font-size:14px}
+.ul-grid span{position:relative}
+.ul-grid span button{position:absolute;top:3px;right:3px;width:22px;height:22px;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:14px;line-height:1;cursor:pointer}
+.pick-grid button.on{outline:3px solid var(--accent);outline-offset:-3px;position:relative}
+.pick-grid button.on::after{content:"✓";position:absolute;right:5px;top:5px;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:13px;line-height:22px}
+.fp-cell input{margin-top:6px;width:100%;padding:7px 9px;font-size:14px}
+.fp-add{display:grid!important;place-content:center;gap:4px;padding:4px;text-align:center}.fp-add small{font-size:11px;color:var(--muted);line-height:1.3}
+.fp-tip{margin:0;font-size:13px}
+#itemDlg.split .fp-grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr))}
+#itemDlg.split .dlg>:is(label,.two-notes,.pick-row,#it-vis,#it-date,#it-cal,#it-geo-list,#it-geo-state){display:none}
+/* photo grids that scroll: rows keep their full height however many there are */
+.pick-grid,.ul-grid,.fp-grid,.mem-photos{grid-auto-rows:max-content}
+/* long forms: the window's own content scrolls and the buttons stay in reach */
+.dlg{max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;grid-template-columns:minmax(0,1fr)}
+#sv-body .st{justify-self:center}
+/* album wall: columns filled one photo at a time into the shortest, so rows leave no holes */
+.masonry{display:flex;gap:28px;align-items:flex-start}
+.masonry>.mcol{flex:1 1 0;min-width:0}
+@media (max-width:540px){.masonry{gap:14px}}
+html.dark :is(input,select,textarea,.dlg,dialog){color-scheme:dark}

@@ -53,7 +53,7 @@
     </div>
     <div class="lb-meta">
       <div class="muted" id="lb-count"></div>
-      <div class="lb-tagbox"><span class="muted">标签</span><div id="lb-tags"></div><span class="muted">添加到：</span><div id="lb-cats" class="chips"></div><div id="lb-pick"></div></div>
+      <div class="lb-tagbox"><span class="muted">标签</span><div id="lb-tags"></div><span class="muted">添加到：</span><div id="lb-pick" class="tk"></div></div>
       <label>说明<textarea id="lb-caption" rows="3" maxlength="300" placeholder="这张照片的故事…"></textarea></label>
       <label>地点<input id="lb-place" maxlength="60" autocomplete="off"></label>
       <div id="lb-geo-list"></div>
@@ -260,9 +260,7 @@
 
 <dialog id="bulkTagDlg"><div class="dlg">
   <h3 id="bt-h">加标签</h3>
-  <div id="bt-cats" class="chips"></div>
-  <div id="bt-tags" class="chips"></div>
-  <div class="newtag"><input id="bt-new" maxlength="60" placeholder="新标签，例如：吃火锅"><button class="btn small" id="bt-add" type="button">添加</button></div>
+  <div id="bt-pick" class="tk"></div>
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="bt-cancel" type="button">取消</button></div>
 </div></dialog>
 
@@ -276,18 +274,17 @@
 <dialog id="ulDlg"><div class="dlg">
   <h3 id="ul-h">上传照片</h3>
   <div class="ul-grid" id="ul-grid"></div>
-  <div class="muted" style="font-size:13px">统一加标签（可不选）</div>
-  <div id="ul-cats" class="chips"></div>
-  <div id="ul-tags" class="chips"></div>
-  <input id="ul-new" maxlength="60" placeholder="或者写一个新标签，例如：吃火锅" aria-label="新标签名称" autocomplete="off">
+  <div class="muted" style="font-size:13px">放到哪里（可不选）</div>
+  <div id="ul-got" class="tk-got" hidden></div>
+  <div id="ul-pick" class="tk"></div>
   <div id="ul-note" class="muted" style="font-size:13px"></div>
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="ul-cancel" type="button">取消</button><button class="btn primary" id="ul-save" type="button">上传</button></div>
 </div></dialog>
 
 <dialog id="pickDlg"><div class="dlg">
-  <h3>从相册选一张照片</h3>
+  <h3 id="pick-h">从相册选一张照片</h3>
   <div class="pick-grid" id="pick-grid"></div>
-  <div class="dlg-actions"><span class="grow"></span><button class="btn" id="pick-cancel">取消</button></div>
+  <div class="dlg-actions"><span class="grow"></span><button class="btn" id="pick-cancel">取消</button><button class="btn primary" id="pick-ok" type="button" hidden>加上</button></div>
 </div></dialog>
 
 <dialog id="siteDlg"><div class="dlg">
