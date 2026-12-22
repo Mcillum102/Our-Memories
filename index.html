@@ -100,18 +100,23 @@
   <div class="pl-links" id="pl-links"></div>
   <ol class="songlist" id="pl-songs"></ol>
   <p class="muted md-note">30 秒试听由 iTunes 提供</p>
-  <div class="dlg-actions"><button class="btn small" type="button" id="pl-edit">编辑歌单</button><span class="grow"></span><button class="btn" type="button" id="pl-close">关闭</button></div>
+  <div class="dlg-actions"><button class="btn small primary" type="button" id="pl-add">＋ 添加歌曲</button><button class="btn small" type="button" id="pl-edit">编辑歌单</button><span class="grow"></span><button class="btn" type="button" id="pl-close">关闭</button></div>
 </div></dialog>
 
 <dialog id="listDlg"><div class="dlg">
   <h3 id="ls-h">新建歌单</h3>
   <label>歌单名字<input id="ls-title" maxlength="40" placeholder="例如：我们的 Top 10"></label>
   <label>一句话（可不写）<input id="ls-note" maxlength="100" placeholder="例如：开车时循环的那些"></label>
-  <label>搜歌加进来<input id="ls-q" type="search" autocomplete="off" placeholder="歌名或歌手，例如：晴天 周杰伦"></label>
-  <div class="md-results" id="ls-found"></div>
   <div class="muted" id="ls-picked-h"></div>
   <ol class="songlist" id="ls-picked"></ol>
   <div class="dlg-actions"><button class="btn danger small" type="button" id="ls-del" hidden>删除歌单</button><span class="grow"></span><button class="btn" type="button" id="ls-cancel">取消</button><button class="btn primary" type="button" id="ls-save">保存</button></div>
+</div></dialog>
+
+<dialog id="songDlg"><div class="dlg">
+  <h3 id="sg-h">添加歌曲</h3>
+  <label>搜歌<input id="ls-q" type="search" autocomplete="off" placeholder="歌名或歌手，例如：晴天 周杰伦"></label>
+  <div class="md-results" id="ls-found"></div>
+  <div class="dlg-actions"><span class="muted" id="sg-count"></span><span class="grow"></span><button class="btn primary" type="button" id="sg-done">完成</button></div>
 </div></dialog>
 
 <!-- 看的剧 -->

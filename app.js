@@ -878,13 +878,31 @@ function renderRecap(anim){
       kindOf(c)?media().section(kindOf(c),list,c):list.length?h('div',{class:'cards'},list.map(it=>itemCard(it))):
         h('div',{class:'cards'},h('button',{class:'card card-add',type:'button',onclick:()=>openItem(null,c)},'这一类今年还没记，点这里加一条'))));
   });
-  if(photos.length){
-    v.append(h('div',{class:'sec rv',style:'--sc:var(--line)'},h('div',{class:'sec-h'},h('i'),h('h2',{},'照片精选'),h('span',{class:'n'},photos.length>12?'前 12 张，共 '+photos.length+' 张':''),h('span',{class:'grow'}),
-      h('a',{class:'btn small',href:'#album',onclick:()=>{S.albumYear=y;}},'去相册')),
-      h('div',{class:'hl'},photos.slice(0,12).map(p=>polaroid(p,photos,{sm:true,sq:true})))));
-  }
+  if(photos.length) v.append(highlights(y,photos));
   v.append(h('div',{style:'text-align:center'},h('button',{class:'btn',type:'button',onclick:()=>openItem(null,'__new__')},'+ 新增一个 section')));
   reveal(v);
+}
+/* 照片精选: one pile per tag, at most five photos showing */
+const PILE=[[-2,0,0],[6,11,3],[-8,-12,6],[11,17,10],[-13,-18,12]]; /* rotation, x, y of each sheet from the top down */
+function pile(title,list,go){
+  return h('button',{type:'button',class:'stack',onclick:go,'aria-label':title+'，'+list.length+' 张照片'},
+    h('span',{class:'pile'},list.slice(0,PILE.length).map((p,k)=>{const [r,x,y]=PILE[k],src=blobUrl(p.assetId);
+      return h('span',{class:'sheet',style:'--r:'+r+'deg;--x:'+x+'px;--y:'+y+'px;z-index:'+(PILE.length-k)},src?h('img',{src,alt:'',loading:'lazy',draggable:'false'}):null);}).reverse()),
+    h('b',{},title),h('small',{},list.length+' 张'));
+}
+function highlights(y,photos){
+  const by=new Map(),rest=[];
+  for(const p of photos){
+    const ids=tagsOf(p).filter(id=>!kindOf(itemById(id).category));
+    if(!ids.length) rest.push(p);
+    for(const id of ids){if(!by.has(id)) by.set(id,[]);by.get(id).push(p);}
+  }
+  const tags=[...by.keys()].map(itemById).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
+  const toAlbum=()=>{S.albumYear=y;location.hash='#album';};
+  return h('div',{class:'sec rv',style:'--sc:var(--line)'},h('div',{class:'sec-h'},h('i'),h('h2',{},'照片精选'),h('span',{class:'n'},photos.length+' 张'),h('span',{class:'grow'}),
+      h('a',{class:'btn small',href:'#album',onclick:()=>{S.albumYear=y;}},'去相册')),
+    h('div',{class:'stacks'},tags.map(it=>pile(it.title||'（未命名）',by.get(it.id),()=>openMemory(it.id))),
+      rest.length?pile('还没打标签',rest,toAlbum):null));
 }
 function itemById(id){return S.items.find(i=>i.id===id);}
 function tagsOf(p){return (p.itemIds||[]).filter(id=>itemById(id));}

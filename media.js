@@ -90,7 +90,7 @@ window.Media=function(A){
     const s=songsNow()[P.i];
     $('#pl-label').replaceChildren(s?art(s.art,'pl-art'):art('','pl-art'));
     $('#pl-name').textContent=s?s.name:'这张歌单还是空的';
-    $('#pl-artist').textContent=s?s.artist:'点下面的“编辑歌单”加几首';
+    $('#pl-artist').textContent=s?s.artist:'点下面的“添加歌曲”加几首';
     $('#pl-links').replaceChildren(...(s?[safeUrl(s.url)?ext(s.url,'在 Apple Music 听完整版'):null,ext(youtube(s),'YouTube 搜这首')].filter(Boolean):[]));
     [...$('#pl-songs').children].forEach((li,i)=>li.classList.toggle('on',i===P.i));
   }
@@ -103,6 +103,8 @@ window.Media=function(A){
     $('#pl-note').textContent=it.note||'';
     $('#pl-songs').replaceChildren(...songs.map((s,i)=>h('li',{},h('button',{type:'button',onclick:()=>play(i)},
       h('span',{class:'pl-no'},i+1),art(s.art,'pl-mini'),h('span',{class:'pl-two'},h('b',{},s.name),h('small',{},s.artist))))));
+    const src=au.getAttribute('src'),k=src?songs.findIndex(s=>safeUrl(s.preview)===src):-1;
+    if(k>=0) P.i=k;else if(src){au.pause();au.removeAttribute('src');$('#pl-bar').style.width='0';}
     if(P.i>=songs.length) P.i=0;
     drawNow();
   }
@@ -131,6 +133,7 @@ window.Media=function(A){
   $('#pl-next').onclick=()=>step(1);
   $('#pl-close').onclick=closePlayer;
   $('#pl-edit').onclick=()=>{const it=itemById(P.id);if(it){au.pause();editList(it);}};
+  $('#pl-add').onclick=()=>{if(itemById(P.id)){au.pause();addSongs(P.id);}};
   $('#playerDlg').addEventListener('close',()=>au.pause());
   $('#playerDlg').addEventListener('click',e=>{if(e.target===$('#playerDlg')) closePlayer();});
 
@@ -146,16 +149,45 @@ window.Media=function(A){
     const i=S.items.findIndex(x=>x.id===id); /* show it before the live update lands */
     if(i<0) S.items=[...S.items,{id,...full}];else S.items=S.items.map(x=>x.id===id?{id,...full}:x);
     A.changed();
-    return true;
+    return id;
   }
   async function remove(it){
     if(!await run(()=>S.db.doc('items/'+it.id).delete(),'已删除')) return false;
     S.items=S.items.filter(x=>x.id!==it.id);A.changed();return true;
   }
 
-  /* ---------- 编辑歌单 ---------- */
+  /* ---------- 添加歌曲（单独一个窗口，点一首存一首） ---------- */
+  const N={id:null,chain:Promise.resolve()};
+  const resetSongSearch=liveSearch($('#ls-q'),$('#ls-found'),searchSongs,list=>{
+    const have=(itemById(N.id)||{}).songs||[];
+    $('#ls-found').replaceChildren(...list.map(s=>{
+      const has=have.some(x=>x.id===s.id);
+      const tail=h('span',{class:'md-add'},has?'已加':'＋ 加入');
+      const b=h('button',{type:'button',class:'md-found',disabled:has,onclick:()=>{b.disabled=true;tail.textContent='已加';addOne(N.id,s,()=>{b.disabled=false;tail.textContent='＋ 加入';});}},
+        art(s.art,'pl-mini'),h('span',{class:'pl-two'},h('b',{},s.name),h('small',{},s.artist)),tail);
+      return b;
+    }),h('p',{class:'muted md-note'},'搜索和试听由 iTunes 提供'));
+  },600);
+  const countSongs=()=>{const it=itemById(N.id);$('#sg-count').textContent=it?'现在有 '+(it.songs||[]).length+' 首':'';};
+  function addOne(id,song,undo){
+    N.chain=N.chain.then(async()=>{ /* one after another, so quick taps don't overwrite each other */
+      const it=itemById(id);if(!it) return;
+      const songs=it.songs||[];if(songs.some(x=>x.id===song.id)) return;
+      if(!await save(it,it.category,{title:it.title,note:it.note||'',songs:[...songs,song]})) undo();
+      countSongs();
+    }).catch(e=>{console.error(e);undo();});
+  }
+  function addSongs(id){
+    const it=itemById(id);if(!it) return;
+    N.id=id;$('#sg-h').textContent='往「'+(it.title||'歌单')+'」里加歌';
+    resetSongSearch();countSongs();$('#songDlg').showModal();$('#ls-q').focus();
+  }
+  $('#sg-done').onclick=()=>$('#songDlg').close();
+
+  /* ---------- 编辑歌单：名字、顺序、移出、删除 ---------- */
   const L={it:null,cat:'',songs:[],busy:false};
   function drawPicked(){
+    $('#ls-picked-h').hidden=$('#ls-picked').hidden=!L.it;
     $('#ls-picked-h').textContent='歌单里的歌（'+L.songs.length+'）';
     const move=(i,d)=>{const j=i+d;if(j<0||j>=L.songs.length) return;[L.songs[i],L.songs[j]]=[L.songs[j],L.songs[i]];drawPicked();};
     $('#ls-picked').replaceChildren(...(L.songs.length?L.songs.map((s,i)=>h('li',{},
@@ -163,31 +195,25 @@ window.Media=function(A){
       h('button',{type:'button',class:'md-ic','aria-label':'往上移',onclick:()=>move(i,-1)},'↑'),
       h('button',{type:'button',class:'md-ic','aria-label':'往下移',onclick:()=>move(i,1)},'↓'),
       h('button',{type:'button',class:'md-ic','aria-label':'移出歌单',onclick:()=>{L.songs.splice(i,1);drawPicked();}},'×'))):
-      [h('li',{class:'muted'},'还没有歌，在上面搜一首。')]));
+      [h('li',{class:'muted'},'还没有歌。')]));
   }
-  const resetSongSearch=liveSearch($('#ls-q'),$('#ls-found'),searchSongs,list=>{
-    $('#ls-found').replaceChildren(...list.map(s=>{
-      const has=L.songs.some(x=>x.id===s.id);
-      const b=h('button',{type:'button',class:'md-found',disabled:has,onclick:()=>{
-          if(L.songs.some(x=>x.id===s.id)) return;
-          L.songs.push(s);b.disabled=true;b.lastChild.textContent='已加';drawPicked();}},
-        art(s.art,'pl-mini'),h('span',{class:'pl-two'},h('b',{},s.name),h('small',{},s.artist)),h('span',{class:'md-add'},has?'已加':'＋ 加入'));
-      return b;
-    }),h('p',{class:'muted md-note'},'搜索和试听由 iTunes 提供'));
-  },600);
   function editList(it,category){
     L.it=it||null;L.cat=it?it.category:category;L.songs=(it&&it.songs||[]).slice();
     $('#ls-h').textContent=it?'编辑歌单':'新建歌单';
     $('#ls-title').value=it?it.title||'':'';$('#ls-note').value=it?it.note||'':'';
-    resetSongSearch();drawPicked();$('#ls-del').hidden=!it;resetListDel();
+    drawPicked();$('#ls-del').hidden=!it;resetListDel();
     $('#listDlg').showModal();
   }
   $('#ls-cancel').onclick=()=>$('#listDlg').close();
   $('#ls-save').onclick=async()=>{
     const title=$('#ls-title').value.trim();if(!title){toast('给歌单起个名字');return;}
     if(L.busy) return;L.busy=true;
-    try{if(await save(L.it,L.cat,{title,note:$('#ls-note').value.trim(),songs:L.songs})) $('#listDlg').close();}
-    finally{L.busy=false;}
+    try{
+      const id=await save(L.it,L.cat,{title,note:$('#ls-note').value.trim(),songs:L.songs});
+      if(!id) return;
+      $('#listDlg').close();
+      if(!L.it){openPlayer(id);addSongs(id);} /* a new one goes straight on to picking songs */
+    }finally{L.busy=false;}
   };
   const resetListDel=twoStep($('#ls-del'),async()=>{
     if(L.it&&await remove(L.it)){$('#listDlg').close();closePlayer();}
@@ -283,6 +309,6 @@ window.Media=function(A){
     section,edit,
     open(id){const it=itemById(id);if(!it) return;if(A.kindOf(it.category)==='music') openPlayer(id);else openShow(id);},
     refresh(){if($('#playerDlg').open) drawPlayer();if($('#showView').open) drawShow();},
-    closeAll(){closePlayer();if($('#showView').open) $('#showView').close();},
+    closeAll(){if($('#songDlg').open) $('#songDlg').close();closePlayer();if($('#showView').open) $('#showView').close();},
   };
 };

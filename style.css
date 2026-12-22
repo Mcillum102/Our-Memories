@@ -576,7 +576,7 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 .pl-cover.four img{min-height:0}
 .pl-text{flex:1;min-width:0}
 .pl-go{color:var(--accent)}
-.dlg.player,#listDlg .dlg,#showDlg .dlg,#showView .dlg{max-height:90vh;overflow:auto;grid-template-columns:minmax(0,1fr)}
+.dlg.player,#listDlg .dlg,#songDlg .dlg,#showDlg .dlg,#showView .dlg{max-height:90vh;overflow:auto;grid-template-columns:minmax(0,1fr)}
 .pl-note{margin:-8px 0 0;text-align:center}
 .pl-note:empty{display:none}
 .player h3{text-align:center}
@@ -637,3 +637,14 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 @media (prefers-reduced-motion:reduce){.vinyl{animation:none}}
 .cards:has(.pl-card){grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}
 .pl-card h3{padding-right:52px}
+
+/* ===== 回顾：照片精选（每个标签一叠） ===== */
+.stacks{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:34px 26px;padding:16px 8px 0}
+.stack{display:grid;gap:4px;justify-items:center;min-width:0;border:0;background:transparent;padding:0;font:inherit;color:var(--ink);cursor:pointer}
+.pile{position:relative;display:block;width:min(150px,82%);aspect-ratio:1/1.14;margin-bottom:18px}
+.sheet{position:absolute;inset:0;display:block;background:var(--paper);padding:8px 8px 24px;border-radius:3px;box-shadow:0 2px 4px rgba(0,0,0,.2),0 10px 22px rgba(0,0,0,.24);transform:translate(var(--x),var(--y)) rotate(var(--r));transition:transform .35s cubic-bezier(.3,1.5,.5,1)}
+.sheet img{display:block;width:100%;height:100%;object-fit:cover;background:#d8d0c4}
+.stack:hover .sheet,.stack:focus-visible .sheet{transform:translate(calc(var(--x)*2),var(--y)) rotate(calc(var(--r)*1.4))}
+.stack b{font-size:15px;max-width:100%;overflow-wrap:anywhere;text-align:center}
+.stack small{color:var(--muted);font-size:12px}
+@media (max-width:420px){.stacks{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 14px}}
