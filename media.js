@@ -95,6 +95,39 @@ window.Media=function(A){
     for(let k=1;k<=n;k++){let j=from+d*k;if(wrap) j=((j%n)+n)%n;else if(j<0||j>=n) break;if(l[j]&&l[j].yt) return j;}
     return -1;
   };
+  /* 随机 / 循环，记在这台设备上 */
+  const MODE={shuffle:false,loop:'off'}; /* loop: 'off' | 'all' | 'one' */
+  try{Object.assign(MODE,JSON.parse(localStorage.getItem('pl-mode'))||{});}catch(e){}
+  let order=[],fails=0; /* order: the shuffled play order, as video ids */
+  const videoIds=()=>[...new Set(songsNow().filter(s=>s.yt).map(s=>s.yt))];
+  const mix=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+  const reshuffle=first=>{const ids=mix(videoIds());order=ids.includes(first)?[first,...ids.filter(x=>x!==first)]:ids;};
+  /* the song after (d=1) or before (d=-1) the current one, in list order or shuffled */
+  function nextIndex(d,wrap){
+    if(!MODE.shuffle) return playable(P.i,d,wrap);
+    const l=songsNow(),ids=videoIds(),cur=l[P.i]&&l[P.i].yt;
+    if(!ids.length) return -1;
+    order=order.filter(x=>ids.includes(x)); /* the list may have been edited */
+    ids.filter(x=>!order.includes(x)).forEach(x=>{const at=order.indexOf(cur)+1;order.splice(at+Math.floor(Math.random()*(order.length-at+1)),0,x);});
+    let k=order.indexOf(cur);k=k<0?0:k+d;
+    if(k<0||k>=order.length){
+      if(!wrap) return -1;
+      if(d<0) k=order.length-1;
+      else{order=mix(ids);if(order.length>1&&order[0]===cur) order.push(order.shift());k=0;} /* a new round, not the same song twice in a row */
+    }
+    return l.findIndex(s=>s.yt===order[k]);
+  }
+  function drawModes(){
+    $('#pl-shuffle').textContent=MODE.shuffle?'随机：开':'随机：关';
+    $('#pl-shuffle').classList.toggle('on',!!MODE.shuffle);$('#pl-shuffle').setAttribute('aria-pressed',String(!!MODE.shuffle));
+    $('#pl-loop').textContent='循环：'+({all:'整个歌单',one:'单曲'}[MODE.loop]||'关');
+    $('#pl-loop').classList.toggle('on',MODE.loop!=='off');
+  }
+  function setMode(k,v){MODE[k]=v;try{localStorage.setItem('pl-mode',JSON.stringify(MODE));}catch(e){}drawModes();}
+  function ended(){
+    if(MODE.loop==='one'){play(P.i);return;}
+    const j=nextIndex(1,MODE.loop==='all');if(j>=0) play(j);else want(false);
+  }
   const deck=$('#pl-deck'),screen=$('#pl-video'),dlg=$('#playerDlg');
   const isMini=()=>dlg.classList.contains('mini');
   function want(on){P.wants=on;$('#pl-close').textContent=on?'收起':'关闭';}
@@ -127,10 +160,10 @@ window.Media=function(A){
         onReady:live(()=>{P.ready=true;send();}),
         onStateChange:live(e=>{
           setPlaying(e.data===1||e.data===3);
-          if(e.data===1) want(true);else if(e.data===2) want(false);
-          if(e.data===0){const j=playable(P.i,1,false);if(j>=0) play(j);else want(false);}
+          if(e.data===1){want(true);fails=0;}else if(e.data===2) want(false);
+          if(e.data===0) ended();
         }),
-        onError:live(()=>{setPlaying(false);const j=playable(P.i,1,false);toast('这个视频不让在别的网站播'+(j>=0?'，跳到下一首':''));if(j>=0) play(j);else want(false);}),
+        onError:live(()=>{setPlaying(false);const j=++fails<videoIds().length?nextIndex(1,MODE.loop!=='off'):-1;toast('这个视频不让在别的网站播'+(j>=0?'，跳到下一首':''));if(j>=0) play(j);else want(false);}),
         onAutoplayBlocked:live(()=>{setPlaying(false);want(false);toast('点一下视频中间的播放键开始');}),
       }});
     }).catch(()=>{if(gen!==P.gen) return;P.making=false;toast('YouTube 播放器加载不出来，检查一下网络');});
@@ -150,7 +183,7 @@ window.Media=function(A){
     if(sig===P.sig) return;P.sig=sig;
     $('#pl-title').textContent=it.title||'（未命名）';
     $('#pl-note').textContent=it.note||'';
-    $('#pl-songs').replaceChildren(...songs.map((s,i)=>h('li',{},h('button',{type:'button',onclick:()=>play(i)},
+    $('#pl-songs').replaceChildren(...songs.map((s,i)=>h('li',{},h('button',{type:'button',onclick:()=>{if(MODE.shuffle&&s.yt) reshuffle(s.yt);play(i);}},
       h('span',{class:'pl-no'},i+1),art(s.art,'pl-mini'),h('span',{class:'pl-two'},h('b',{},s.name),h('small',{},s.yt?s.artist:'需要重新添加'))))));
     const k=P.vid?songs.findIndex(s=>s.yt===P.vid):-1;
     if(k>=0) P.i=k;
@@ -167,7 +200,7 @@ window.Media=function(A){
     if(!s.yt){if(P.ready) P.yt.stopVideo();want(false);toast('这首是旧的试听版，移出后重新添加');return;}
     put(s.yt,true);
   }
-  function step(d){const j=playable(P.i,d,true);if(j>=0) play(j);}
+  function step(d){const j=nextIndex(d,true);if(j>=0) play(j);}
   const pause=()=>{if(P.ready) P.yt.pauseVideo();P.auto=false;want(false);};
   /* The same <dialog> is either the full record player (modal) or a small window in the corner.
      The video never moves in the page (moving an iframe reloads it) and stays visible, which YouTube requires. */
@@ -185,8 +218,9 @@ window.Media=function(A){
   function openPlayer(id){
     if(dlg.open&&isMini()&&P.id===id){full();return;} /* already playing this one */
     dropPlayer();P.id=id;P.i=0;P.sig='';drawPlayer();
-    full();
-    const j=playable(-1,1,false);if(j>=0) play(j);
+    full();fails=0;
+    if(MODE.shuffle) reshuffle(mix(videoIds())[0]);
+    const j=MODE.shuffle?songsNow().findIndex(s=>s.yt===order[0]):playable(-1,1,false);if(j>=0) play(j);
   }
   function closePlayer(){dropPlayer();if(dlg.open) dlg.close();dlg.classList.remove('mini');}
   $('#pl-play').onclick=()=>{
@@ -196,6 +230,9 @@ window.Media=function(A){
   };
   $('#pl-prev').onclick=()=>step(-1);
   $('#pl-next').onclick=()=>step(1);
+  $('#pl-shuffle').onclick=()=>{setMode('shuffle',!MODE.shuffle);if(MODE.shuffle){const s=songsNow()[P.i];reshuffle(s&&s.yt);}};
+  $('#pl-loop').onclick=()=>setMode('loop',{off:'all',all:'one'}[MODE.loop]||'off');
+  drawModes();
   $('#pl-close').onclick=dismiss;
   $('#pl-big').onclick=full;
   $('#pl-stop').onclick=closePlayer;

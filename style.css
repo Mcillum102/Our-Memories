@@ -668,7 +668,9 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 #playerDlg.mini{position:fixed;inset:auto 12px calc(92px + env(safe-area-inset-bottom)) auto;margin:0;width:218px;max-height:none;z-index:60;border:1px solid var(--line);border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.45)}
 body:has(#selbar) #playerDlg.mini{bottom:calc(150px + env(safe-area-inset-bottom))}
 #playerDlg.mini .dlg{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;padding:8px;gap:8px 5px;max-height:none;overflow:visible}
-#playerDlg.mini :is(h3,.pl-note,.deck,.pl-now,.pl-links,.songlist,.dlg-actions,#pl-prev){display:none}
+#playerDlg.mini :is(h3,.pl-note,.deck,.pl-now,.pl-modes,.pl-links,.songlist,.dlg-actions,#pl-prev){display:none}
 #playerDlg.mini .yt-box{width:200px;height:200px;aspect-ratio:auto;border-radius:12px}
 #playerDlg.mini .pl-ctrl,#playerDlg.mini .pl-mini-bar{display:flex;gap:5px;margin:0;padding:0}
 #playerDlg.mini :is(.pl-ctrl,.pl-mini-bar) .btn{padding:6px 9px;font-size:12px;min-width:0;white-space:nowrap}
+.pl-modes{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.pl-modes .btn.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
