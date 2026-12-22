@@ -232,6 +232,7 @@ window.Story=function(A){
     drawThoughts(true);if(p.enter) p.enter();
   }
   function go(i){
+    if(!ST.open) return;
     if(i>=ST.pages.length){close();return;}
     i=Math.max(0,i);if(i===ST.i) return;
     const dir=i>ST.i?1:-1;ST.i=i;paint(dir);

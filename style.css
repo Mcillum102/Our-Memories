@@ -533,7 +533,7 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 @keyframes phout{to{transform:translate(-60%,-12%) rotate(-18deg);opacity:0}}
 .st-cap{display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:center;align-items:baseline;font-size:13.5px;min-height:20px}
 .st-cap b{font-family:var(--hand);font-size:21px;font-weight:400}.st-cap span{opacity:.85}.st-cap i{font-style:normal;opacity:.6;font-size:12.5px}
-.st-words{text-align:left;max-height:100%;overflow:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent}
+.st-words{text-align:left;max-height:100%;overflow:auto;overscroll-behavior:contain;padding:6px 6px 10px 0;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent}
 .st-words>*,.st-words .who-note{animation:stup .6s cubic-bezier(.2,.8,.2,1) both .12s}
 .st-words>*:nth-child(n+3){animation-delay:.24s}.st-words>*:nth-child(n+5){animation-delay:.36s}
 @keyframes stup{from{opacity:0;transform:translateY(18px)}}
