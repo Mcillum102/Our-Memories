@@ -94,12 +94,11 @@
     <div class="vinyl"><div class="vinyl-label" id="pl-label"></div></div>
     <div class="tonearm"><i></i></div>
   </div>
+  <div class="yt-box" id="pl-video" hidden></div>
   <div class="pl-now"><b id="pl-name"></b><span class="muted" id="pl-artist"></span></div>
-  <div class="pl-progress"><i id="pl-bar"></i></div>
   <div class="pl-ctrl"><button class="btn small" type="button" id="pl-prev">上一首</button><button class="btn primary" type="button" id="pl-play">播放</button><button class="btn small" type="button" id="pl-next">下一首</button></div>
   <div class="pl-links" id="pl-links"></div>
   <ol class="songlist" id="pl-songs"></ol>
-  <p class="muted md-note">30 秒试听由 iTunes 提供</p>
   <div class="dlg-actions"><button class="btn small primary" type="button" id="pl-add">＋ 添加歌曲</button><button class="btn small" type="button" id="pl-edit">编辑歌单</button><span class="grow"></span><button class="btn" type="button" id="pl-close">关闭</button></div>
 </div></dialog>
 
@@ -114,7 +113,7 @@
 
 <dialog id="songDlg"><div class="dlg">
   <h3 id="sg-h">添加歌曲</h3>
-  <label>搜歌<input id="ls-q" type="search" autocomplete="off" placeholder="歌名或歌手，例如：晴天 周杰伦"></label>
+  <label>搜歌<input id="ls-q" type="search" autocomplete="off" placeholder="歌名 歌手，或直接粘 YouTube 链接"></label>
   <div class="md-results" id="ls-found"></div>
   <div class="dlg-actions"><span class="muted" id="sg-count"></span><span class="grow"></span><button class="btn primary" type="button" id="sg-done">完成</button></div>
 </div></dialog>
@@ -275,7 +274,7 @@
   <label>标题<input id="site-title" maxlength="24"></label>
   <label>副标题<textarea id="site-sub" rows="2" maxlength="120"></textarea></label>
   <label>我们的故事从哪天开始（可选，首页会显示天数）<input id="site-since" type="date"></label>
-  <label>Google Maps API key（地点搜索和地图要用）<input id="site-gmaps" type="password" autocomplete="off" spellcheck="false"></label>
+  <label>Google API key（地图、搜 YouTube 歌曲要用）<input id="site-gmaps" type="password" autocomplete="off" spellcheck="false"></label>
   <label>TMDB API key（搜剧的海报用，可不填）<input id="site-tmdb" type="password" autocomplete="off" spellcheck="false"></label>
   <p class="muted" style="margin:0;font-size:12px"><span id="site-who"></span> <button class="edit-link" id="site-logout" type="button">退出登录</button></p>
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="site-cancel">取消</button><button class="btn primary" id="site-save">保存</button></div>

@@ -1,16 +1,17 @@
 /* 听的歌（歌单 + 唱片机）和 看的剧（海报墙）。这两类不记日期地点，也不和相册联动。
-   歌曲搜索和 30 秒试听来自 iTunes Search API（免费、不用 key）；
+   歌曲是 YouTube 嵌入播放（整首）。搜歌用 YouTube Data API（和地图同一个 Google key），
+   没开通时直接粘 YouTube 链接也能加。播放器必须看得见（YouTube 的规定）。
    海报来自 TMDB（要在“设置”里填自己的 key，存在数据库里，不进仓库），没有 key 也能自己传图。 */
 window.Media=function(A){
   const {S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,CUR_YEAR}=A;
 
   /* ---------- 搜索框的小工具：停顿一下再搜，中文输入法没选完字不搜 ---------- */
-  function liveSearch(input,box,search,draw,wait){
+  function liveSearch(input,box,search,draw,wait,min){
     let timer=0,seq=0,composing=false;
     const note=t=>box.replaceChildren(h('p',{class:'muted md-note'},t));
     const go=()=>{
       clearTimeout(timer);const q=input.value.trim(),mine=++seq;
-      if(!q){box.replaceChildren();return;}
+      if(q.length<(min||1)){box.replaceChildren();return;}
       timer=setTimeout(async()=>{
         note('搜索中…');
         try{const list=await search(q);if(mine!==seq) return;if(list.length) draw(list);else note('没找到，换个写法试试（比如加上歌手或年份）。');}
@@ -24,36 +25,42 @@ window.Media=function(A){
     return ()=>{clearTimeout(timer);seq++;input.value='';box.replaceChildren();};
   }
 
-  /* ---------- iTunes（Apple 文档建议网页用 JSONP） ---------- */
-  let cbN=0;
-  function jsonp(url){
-    return new Promise((res,rej)=>{
-      const name='__it'+Date.now()+'_'+(++cbN),s=document.createElement('script');
-      const done=()=>{clearTimeout(t);s.remove();window[name]=()=>{};};
-      const t=setTimeout(()=>{done();rej(new Error('itunes timeout'));},9000);
-      window[name]=d=>{done();res(d);};
-      s.onerror=()=>{done();rej(new Error('itunes failed'));};
-      s.src=url+'&callback='+name;document.head.append(s);
-    });
-  }
+  /* ---------- YouTube 搜歌 ---------- */
+  const ytKey=()=>(S.settings.gmapsKey||'').trim();
+  const ytId=t=>{const m=/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/.exec(t);return m?m[1]:'';};
+  const plain=t=>new DOMParser().parseFromString(String(t||''),'text/html').documentElement.textContent; /* titles arrive HTML-escaped */
+  const song=(id,name,by)=>({id:'yt-'+id,yt:id,name:plain(name),artist:plain(by).replace(/ - Topic$/,''),art:'https://i.ytimg.com/vi/'+id+'/mqdefault.jpg'});
+  const found=new Map(); /* one search per phrase: YouTube only allows about 100 a day */
+  const oops=text=>{const e=new Error(text);e.userText=text;return e;};
   async function searchSongs(q){
-    const stores=/[\u3400-\u9fff]/.test(q)?['CN','TW','CA']:['CA','US'];
-    for(const country of stores){
-      const d=await jsonp('https://itunes.apple.com/search?media=music&entity=song&limit=8&country='+country+'&term='+encodeURIComponent(q));
-      const list=(d&&d.results||[]).filter(r=>r.previewUrl).map(r=>({id:String(r.trackId),name:r.trackName||'',artist:r.artistName||'',
-        art:(r.artworkUrl100||'').replace('100x100','300x300'),preview:r.previewUrl,url:r.trackViewUrl||''}));
-      if(list.length) return list;
+    const id=ytId(q);
+    if(id){
+      let d={};
+      try{d=await (await fetch('https://www.youtube.com/oembed?format=json&url='+encodeURIComponent('https://www.youtube.com/watch?v='+id))).json();}catch(e){}
+      return [song(id,d.title||'YouTube 视频',d.author_name||'')];
     }
-    return [];
+    const key=ytKey();
+    if(!key) throw oops('还没填 Google API key。可以直接把 YouTube 链接粘到这里。');
+    if(found.has(q)) return found.get(q);
+    const r=await fetch('https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=8&q='+encodeURIComponent(q)+'&key='+encodeURIComponent(key));
+    if(!r.ok){
+      let why='';try{why=JSON.stringify((await r.json()).error||'');}catch(e){}
+      throw oops(/quotaExceeded|rateLimit|RATE_LIMIT/i.test(why)?'今天的搜索次数用完了，明天再搜，或者直接粘 YouTube 链接。'
+        :'YouTube 搜索还没开通：要在 Google Cloud 启用 YouTube Data API v3，并允许这个 key 用它。现在可以先直接粘 YouTube 链接。');
+    }
+    const list=((await r.json()).items||[]).filter(x=>x.id&&x.id.videoId).map(x=>song(x.id.videoId,x.snippet.title,x.snippet.channelTitle));
+    found.set(q,list);return list;
   }
-  const youtube=s=>'https://www.youtube.com/results?search_query='+encodeURIComponent(s.name+' '+s.artist);
+  const watch=s=>'https://www.youtube.com/watch?v='+encodeURIComponent(s.yt);
   const ext=(url,text,cls)=>h('a',{class:cls||'md-link',href:url,target:'_blank',rel:'noopener noreferrer',onclick:e=>e.stopPropagation()},text);
   const safeUrl=u=>/^https?:\/\//i.test(u||'')?u:'';
   const art=(src,cls)=>src?h('img',{class:cls,src,alt:'',loading:'lazy'}):h('span',{class:cls+' md-blank'},'♪');
 
   /* ---------- 回顾页上的卡片 ---------- */
   function playlistCard(it){
-    const songs=it.songs||[],arts=songs.map(s=>s.art).filter(Boolean).slice(0,4);
+    const songs=it.songs||[];
+    if(songs.some(s=>s.yt)) ytApi().catch(()=>{}); /* ready before the first tap */
+    const arts=songs.map(s=>s.art).filter(Boolean).slice(0,4);
     const open=()=>openPlayer(it.id);
     const el=h('div',{class:'card card-link pl-card',role:'button',tabindex:'0','aria-label':(it.title||'歌单')+'：打开唱片机',onclick:open,
         onkeydown:e=>{if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open();}}},
@@ -80,18 +87,57 @@ window.Media=function(A){
     return kind==='music'?h('div',{class:'cards'},list.map(playlistCard)):h('div',{class:'posters'},list.map(posterCard));
   }
 
-  /* ---------- 唱片机 ---------- */
-  const P={id:null,i:0,sig:'',audio:new Audio()};
-  const au=P.audio;au.preload='none';
+  /* ---------- 唱片机（画面是 YouTube 播放器，整首播完自动下一首） ---------- */
+  const P={id:null,i:0,sig:'',yt:null,ready:false,vid:'',auto:false,gen:0,making:false};
   const songsNow=()=>{const it=itemById(P.id);return it&&it.songs||[];};
-  const deck=$('#pl-deck');
+  const playable=(from,d,wrap)=>{ /* the next song that has a video, looking in direction d */
+    const l=songsNow(),n=l.length;
+    for(let k=1;k<=n;k++){let j=from+d*k;if(wrap) j=((j%n)+n)%n;else if(j<0||j>=n) break;if(l[j]&&l[j].yt) return j;}
+    return -1;
+  };
+  const deck=$('#pl-deck'),screen=$('#pl-video');
   function setPlaying(on){deck.classList.toggle('playing',on);$('#pl-play').textContent=on?'暂停':'播放';$('#pl-play').setAttribute('aria-pressed',String(on));}
+  let apiP=null;
+  function ytApi(){
+    if(window.YT&&window.YT.Player) return Promise.resolve();
+    return apiP||(apiP=new Promise((res,rej)=>{
+      window.onYouTubeIframeAPIReady=()=>res();
+      const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';
+      s.onerror=()=>{s.remove();apiP=null;rej(new Error('youtube api'));};document.head.append(s);
+    }));
+  }
+  function dropPlayer(){
+    P.gen++;P.making=false;
+    if(P.yt&&P.yt.destroy){try{P.yt.destroy();}catch(e){console.error(e);}}
+    P.yt=null;P.ready=false;P.vid='';screen.replaceChildren();screen.hidden=true;setPlaying(false);
+  }
+  const send=()=>{if(P.auto) P.yt.loadVideoById(P.vid);else P.yt.cueVideoById(P.vid);};
+  function put(vid,auto){
+    P.vid=vid;P.auto=auto;screen.hidden=false;
+    if(P.yt){if(P.ready) send();return;}
+    if(P.making) return;P.making=true;
+    const gen=P.gen;
+    ytApi().then(()=>{
+      if(gen!==P.gen) return;P.making=false;
+      const slot=h('div');screen.replaceChildren(slot);
+      const live=fn=>e=>{if(gen===P.gen) fn(e);};
+      P.yt=new window.YT.Player(slot,{width:'100%',height:'100%',videoId:P.vid,playerVars:{playsinline:1,rel:0,origin:location.origin},events:{
+        onReady:live(()=>{P.ready=true;send();}),
+        onStateChange:live(e=>{
+          setPlaying(e.data===1||e.data===3);
+          if(e.data===0){const j=playable(P.i,1,false);if(j>=0) play(j);}
+        }),
+        onError:live(()=>{setPlaying(false);const j=playable(P.i,1,false);toast('这个视频不让在别的网站播'+(j>=0?'，跳到下一首':''));if(j>=0) play(j);}),
+        onAutoplayBlocked:live(()=>{setPlaying(false);toast('点一下视频中间的播放键开始');}),
+      }});
+    }).catch(()=>{if(gen!==P.gen) return;P.making=false;toast('YouTube 播放器加载不出来，检查一下网络');});
+  }
   function drawNow(){
     const s=songsNow()[P.i];
     $('#pl-label').replaceChildren(s?art(s.art,'pl-art'):art('','pl-art'));
     $('#pl-name').textContent=s?s.name:'这张歌单还是空的';
-    $('#pl-artist').textContent=s?s.artist:'点下面的“添加歌曲”加几首';
-    $('#pl-links').replaceChildren(...(s?[safeUrl(s.url)?ext(s.url,'在 Apple Music 听完整版'):null,ext(youtube(s),'YouTube 搜这首')].filter(Boolean):[]));
+    $('#pl-artist').textContent=!s?'点下面的“添加歌曲”加几首':s.yt?s.artist:'旧的试听版：在“编辑歌单”里移出，再重新添加';
+    $('#pl-links').replaceChildren(...(s&&s.yt?[ext(watch(s),'在 YouTube 打开')]:[]));
     [...$('#pl-songs').children].forEach((li,i)=>li.classList.toggle('on',i===P.i));
   }
   function drawPlayer(){
@@ -102,39 +148,43 @@ window.Media=function(A){
     $('#pl-title').textContent=it.title||'（未命名）';
     $('#pl-note').textContent=it.note||'';
     $('#pl-songs').replaceChildren(...songs.map((s,i)=>h('li',{},h('button',{type:'button',onclick:()=>play(i)},
-      h('span',{class:'pl-no'},i+1),art(s.art,'pl-mini'),h('span',{class:'pl-two'},h('b',{},s.name),h('small',{},s.artist))))));
-    const src=au.getAttribute('src'),k=src?songs.findIndex(s=>safeUrl(s.preview)===src):-1;
-    if(k>=0) P.i=k;else if(src){au.pause();au.removeAttribute('src');$('#pl-bar').style.width='0';}
-    if(P.i>=songs.length) P.i=0;
+      h('span',{class:'pl-no'},i+1),art(s.art,'pl-mini'),h('span',{class:'pl-two'},h('b',{},s.name),h('small',{},s.yt?s.artist:'需要重新添加'))))));
+    const k=P.vid?songs.findIndex(s=>s.yt===P.vid):-1;
+    if(k>=0) P.i=k;
+    else{
+      if(P.i>=songs.length) P.i=0;
+      const j=songs[P.i]&&songs[P.i].yt?P.i:playable(-1,1,false);
+      if(j<0) dropPlayer();else{P.i=j;if(P.vid) put(songs[j].yt,false);}
+    }
     drawNow();
   }
-  function load(i){
-    const s=songsNow()[i];if(!s) return false;
-    P.i=i;au.src=safeUrl(s.preview);$('#pl-bar').style.width='0';drawNow();return true;
-  }
   function play(i){
-    if(!load(i)) return;
-    const p=au.play();if(p&&p.catch) p.catch(e=>{if(e&&e.name==='NotAllowedError') toast('点一下“播放”开始');});
+    const s=songsNow()[i];if(!s) return;
+    P.i=i;drawNow();
+    if(!s.yt){if(P.ready) P.yt.stopVideo();toast('这首是旧的试听版，移出后重新添加');return;}
+    put(s.yt,true);
   }
-  function step(d){const n=songsNow().length;if(n) play((P.i+d+n)%n);}
+  function step(d){const j=playable(P.i,d,true);if(j>=0) play(j);}
+  const pause=()=>{if(P.ready) P.yt.pauseVideo();P.auto=false;};
   function openPlayer(id){
-    P.id=id;P.i=0;P.sig='';au.pause();au.removeAttribute('src');setPlaying(false);drawPlayer();
+    dropPlayer();P.id=id;P.i=0;P.sig='';drawPlayer();
     if(!$('#playerDlg').open) $('#playerDlg').showModal();
-    if(songsNow().length) play(0);
+    $('#playerDlg .dlg').scrollTop=0; /* the dialog focuses a button below the video, which would hide the title */
+    const j=playable(-1,1,false);if(j>=0) play(j);
   }
-  function closePlayer(){au.pause();if($('#playerDlg').open) $('#playerDlg').close();}
-  au.addEventListener('playing',()=>setPlaying(true));
-  au.addEventListener('pause',()=>setPlaying(false));
-  au.addEventListener('ended',()=>{if(P.i+1<songsNow().length) play(P.i+1);else{setPlaying(false);$('#pl-bar').style.width='0';}});
-  au.addEventListener('timeupdate',()=>{if(au.duration) $('#pl-bar').style.width=(au.currentTime/au.duration*100)+'%';});
-  au.addEventListener('error',()=>{if($('#playerDlg').open&&au.getAttribute('src')){setPlaying(false);toast('这首试听放不出来，换一首试试');}});
-  $('#pl-play').onclick=()=>{if(!au.paused){au.pause();return;}if(au.getAttribute('src')&&!au.ended){au.play().catch(()=>{});}else play(P.i);};
+  function closePlayer(){dropPlayer();if($('#playerDlg').open) $('#playerDlg').close();}
+  $('#pl-play').onclick=()=>{
+    const s=songsNow()[P.i];
+    if(P.ready&&s&&s.yt===P.vid){if(P.yt.getPlayerState()===1) P.yt.pauseVideo();else P.yt.playVideo();return;}
+    play(s&&s.yt?P.i:Math.max(0,playable(-1,1,false)));
+  };
   $('#pl-prev').onclick=()=>step(-1);
   $('#pl-next').onclick=()=>step(1);
   $('#pl-close').onclick=closePlayer;
-  $('#pl-edit').onclick=()=>{const it=itemById(P.id);if(it){au.pause();editList(it);}};
-  $('#pl-add').onclick=()=>{if(itemById(P.id)){au.pause();addSongs(P.id);}};
-  $('#playerDlg').addEventListener('close',()=>au.pause());
+  $('#pl-edit').onclick=()=>{const it=itemById(P.id);if(it){pause();editList(it);}};
+  $('#pl-add').onclick=()=>{if(itemById(P.id)){pause();addSongs(P.id);}};
+  $('#playerDlg').addEventListener('close',()=>{if(!$('#playerDlg').open) dropPlayer();}); /* also covers the Esc key */
+  $('#songDlg').addEventListener('close',()=>{const s=songsNow()[P.i];if($('#playerDlg').open&&!P.vid&&s&&s.yt) put(s.yt,false);});
   $('#playerDlg').addEventListener('click',e=>{if(e.target===$('#playerDlg')) closePlayer();});
 
   /* ---------- 共用的保存 ---------- */
@@ -166,8 +216,8 @@ window.Media=function(A){
       const b=h('button',{type:'button',class:'md-found',disabled:has,onclick:()=>{b.disabled=true;tail.textContent='已加';addOne(N.id,s,()=>{b.disabled=false;tail.textContent='＋ 加入';});}},
         art(s.art,'pl-mini'),h('span',{class:'pl-two'},h('b',{},s.name),h('small',{},s.artist)),tail);
       return b;
-    }),h('p',{class:'muted md-note'},'搜索和试听由 iTunes 提供'));
-  },600);
+    }),h('p',{class:'muted md-note'},'结果来自 YouTube'));
+  },900,2);
   const countSongs=()=>{const it=itemById(N.id);$('#sg-count').textContent=it?'现在有 '+(it.songs||[]).length+' 首':'';};
   function addOne(id,song,undo){
     N.chain=N.chain.then(async()=>{ /* one after another, so quick taps don't overwrite each other */

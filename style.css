@@ -580,7 +580,7 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 .pl-note{margin:-8px 0 0;text-align:center}
 .pl-note:empty{display:none}
 .player h3{text-align:center}
-.deck{position:relative;width:min(290px,100%);aspect-ratio:1.12;margin:0 auto;border-radius:18px;background:linear-gradient(160deg,#8a5a36,#5b3720);box-shadow:inset 0 2px 0 rgba(255,255,255,.2),0 10px 24px rgba(0,0,0,.3)}
+.deck{position:relative;width:min(220px,100%);aspect-ratio:1.12;margin:0 auto;border-radius:18px;background:linear-gradient(160deg,#8a5a36,#5b3720);box-shadow:inset 0 2px 0 rgba(255,255,255,.2),0 10px 24px rgba(0,0,0,.3)}
 .vinyl{position:absolute;left:6%;top:6%;height:88%;aspect-ratio:1;border-radius:50%;background:repeating-radial-gradient(circle,#161616 0 2px,#262626 3px 4px);box-shadow:0 4px 14px rgba(0,0,0,.5);display:grid;place-items:center;animation:vinylspin 4s linear infinite;animation-play-state:paused}
 .vinyl-label{width:48%;aspect-ratio:1;border-radius:50%;overflow:hidden;background:var(--accent);display:grid;place-items:center;position:relative}
 .vinyl-label::after{content:"";position:absolute;left:50%;top:50%;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:#e9e9e9;box-shadow:0 0 0 2px #0006}
@@ -588,13 +588,14 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 .deck.playing .vinyl{animation-play-state:running}
 @keyframes vinylspin{to{transform:rotate(360deg)}}
 .tonearm{position:absolute;right:11%;top:9%;width:20px;height:20px;border-radius:50%;background:#d8d8d8;box-shadow:0 2px 6px #0008;transform:rotate(-8deg);transition:transform .7s ease}
-.tonearm i{position:absolute;left:8px;top:10px;width:4px;height:150px;border-radius:2px;background:linear-gradient(#eee,#aaa)}
+.tonearm i{position:absolute;left:8px;top:10px;width:4px;height:112px;border-radius:2px;background:linear-gradient(#eee,#aaa)}
 .tonearm i::after{content:"";position:absolute;left:-4px;bottom:-8px;width:12px;height:20px;border-radius:3px;background:#333}
 .deck.playing .tonearm{transform:rotate(23deg)}
 .pl-now{display:grid;text-align:center;overflow-wrap:anywhere}
 .pl-now b{font-family:var(--serif);font-size:18px}
-.pl-progress{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
-.pl-progress i{display:block;height:100%;width:0;background:var(--accent)}
+/* YouTube 要求播放器至少 200×200，而且不能藏起来 */
+.yt-box{width:100%;max-width:400px;margin:0 auto;aspect-ratio:16/9;min-height:200px;border-radius:12px;overflow:hidden;background:#000}
+.yt-box iframe,.yt-box>div{display:block;width:100%;height:100%;border:0}
 .pl-ctrl{display:flex;gap:12px;justify-content:center;align-items:center}
 .pl-links{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;font-size:13px}
 .pl-links:empty{display:none}
@@ -648,3 +649,4 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 .stack b{font-size:15px;max-width:100%;overflow-wrap:anywhere;text-align:center}
 .stack small{color:var(--muted);font-size:12px}
 @media (max-width:420px){.stacks{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 14px}}
+.player .dlg-actions{position:sticky;bottom:-20px;margin:0 -24px -20px;padding:12px 24px 18px;background:var(--surface);z-index:2}
