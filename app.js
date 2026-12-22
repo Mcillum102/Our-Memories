@@ -396,7 +396,7 @@ function drawJar(jar,out){
       card=polaroid(pick.d,sortedPhotos(),{cls:'flip'});card.style.maxWidth='280px';
     }else if(pick.kind==='item'){
       const it=pick.d;
-      card=h('div',{class:'slipcard flip',style:'--sc:'+catColor(it.category)},h('small',{},it.category+(it.date?' · '+fmtFull(it.date):'')),h('h3',{},it.title),it.note?h('p',{},it.note):null);
+      card=h('div',{class:'slipcard flip',style:'--sc:'+catColor(it.category)},h('small',{},it.category+(it.date?' · '+fmtFull(it.date):'')),h('h3',{},it.title),noteRows(it));
     }else{
       const n=pick.d;
       card=h('div',{class:'note flip',style:'--nc:'+(/^#[0-9a-f]{6}$/i.test(n.color||'')?n.color:'#ffe27a')+';--rot:-2deg;width:260px'},h('p',{},n.text),h('div',{class:'by'},n.by?'— '+n.by:''));
@@ -886,6 +886,7 @@ function renderRecap(anim){
   cats().forEach(c=>{
     const list=items.filter(i=>i.category===c).sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')));
     const kind=kindOf(c),add=()=>openItem(null,c);
+    if(kind==='show') list.sort((a,b)=>(a.order??a.createdAt??0)-(b.order??b.createdAt??0)); /* dragged into any order */
     const grid=kind?media().section(kind,list,c):list.length?h('div',{class:'cards'},list.map(it=>itemCard(it))):
       h('div',{class:'cards'},h('button',{class:'card card-add',type:'button',onclick:add},'这一类今年还没记，点这里加一条'));
     if(list.length) folds.push(fold(grid,[y,S.recapMonth,c].join('|'),tile(kind==='show',kind==='music'?'＋ 做个歌单':'＋ 添加','','tile-add',add)));
@@ -920,18 +921,25 @@ function tile(poster,title,sub,cls,onclick){
   const text=[h('b',{},title),h('small',{},sub)];
   return h('button',{type:'button',class:(poster?'tile tile-poster ':'card card-add tile ')+cls,onclick},poster?h('span',{class:'tile-box'},text):text);
 }
+/* one row (or a few on a phone) by default; the last slot shows the real next entry, blurred at the edge, and opens the rest */
 function fold(grid,key,addTile){
   const cards=[...grid.children];
-  const more=tile(grid.classList.contains('posters'),'显示更多','','tile-more',()=>{if(OPENED.has(key)) OPENED.delete(key);else OPENED.add(key);grid._fit();});
-  grid.append(addTile,more);grid.classList.add('fold');
+  const flip=open=>{if(open) OPENED.add(key);else OPENED.delete(key);grid._fit();};
+  const less=tile(grid.classList.contains('posters'),'收起','','tile-less',()=>flip(false));
+  const rest=h('small',{});
+  const veil=h('span',{class:'peek-more',role:'button',tabindex:'0',
+    onclick:e=>{e.stopPropagation();e.preventDefault();if(!veil.parentNode._moved) flip(true);},
+    onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();flip(true);}}},
+    h('span',{},h('b',{},'显示更多'),rest));
+  grid.append(addTile,less);grid.classList.add('fold');
   grid._fit=()=>{
     if(!grid.offsetParent) return;
     const cols=getComputedStyle(grid).gridTemplateColumns.split(' ').length||1,slots=cols*Math.ceil(4/cols);
-    const full=cards.length>=slots,open=OPENED.has(key),shown=full&&!open?slots-1:cards.length;
-    cards.forEach((c,i)=>{c.hidden=i>=shown;});
-    addTile.hidden=full&&!open;more.hidden=!full;
-    more.querySelector('b').textContent=open?'收起':'显示更多';
-    more.querySelector('small').textContent=open?'':'还有 '+(cards.length-shown)+' 个';
+    const full=cards.length>=slots,open=OPENED.has(key),folded=full&&!open;
+    veil.remove();
+    cards.forEach((c,i)=>{c.hidden=folded&&i>=slots;c.classList.toggle('peek',folded&&i===slots-1);c.classList.toggle('peek-down',folded&&i===slots-1&&cols===1);});
+    if(folded){cards[slots-1].append(veil);rest.textContent=cards.length>slots?'还有 '+(cards.length-slots)+' 个':'';}
+    addTile.hidden=folded;less.hidden=!(full&&open);
   };
   return grid;
 }
@@ -976,7 +984,7 @@ function itemCard(it){
   const el=h('div',{class:'card card-link tilt',role:'button',tabindex:'0','aria-label':(it.title||'')+'：看详情',onclick:go,
       onkeydown:e=>{if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();go();}}},
     h('h3',{},it.title||'（未命名）',it.sample?h('span',{class:'tag',style:'margin-left:8px'},'示例'):null),
-    it.note?h('p',{},it.note):null,
+    noteRows(it),
     h('div',{class:'meta'},it.date?h('span',{},fmtDay(it.date)):null,placeLink(it)),
     h('div',{class:'thumbs'},ps.slice(0,3).map(p=>h('img',{src:blobUrl(p.assetId),alt:'',loading:'lazy'})),
       h('span',{},ps.length?ps.length+' 张照片 →':'查看详情 →')),
@@ -1003,13 +1011,13 @@ function goMemory(id){
 function drawMem(){
   const it=itemById(MEM.id);
   if(!it){if($('#memDlg').open) $('#memDlg').close();return;}
-  const sig=JSON.stringify([it.title,it.category,it.date,it.note,it.place,it.lat,it.lng,it.placeId,gmKey()]);
+  const sig=JSON.stringify([it.title,it.category,it.date,it.note,it.note2,whoName(0),whoName(1),it.place,it.lat,it.lng,it.placeId,gmKey()]);
   if(sig!==MEM.sig){ /* rebuilt only on change, so the map does not reload */
     MEM.sig=sig;
     $('#mem-title').textContent=it.title||'（未命名）';
     $('#mem-info').replaceChildren(...[
       h('div',{class:'tagmeta'},h('span',{},it.category),it.date?h('span',{},fmtFull(it.date)):null),
-      it.note?h('p',{class:'mem-note'},it.note):null].filter(Boolean));
+      ...noteRows(it,'mem-note')].filter(Boolean));
     /* location sits below the photos */
     const link=placeLink(it);
     $('#mem-where').replaceChildren(...[link?h('div',{class:'tagmeta'},link):null,hasMap(it)?mapFrame(it):null].filter(Boolean));
@@ -1054,6 +1062,10 @@ $('#cat-save').onclick=async()=>{
 let ITgeo=null;
 const GEO={timer:0,seq:0,last:'',label:'',lib:null,token:null};
 const gmKey=()=>(S.settings.gmapsKey||'').trim();
+/* every entry has two notes, one each: note (first person) and note2 */
+const whoName=k=>String((k?S.settings.nameB:S.settings.nameA)||'').trim()||(k?'她':'他');
+const noteRows=(it,cls)=>[it.note,it.note2].map((t,k)=>t?h('p',{class:(cls?cls+' ':'')+'who-note'},h('b',{},whoName(k)),t):null).filter(Boolean);
+const drawNames=()=>{$$('.nm-a').forEach(e=>e.textContent=whoName(0));$$('.nm-b').forEach(e=>e.textContent=whoName(1));};
 function gmLoad(){
   if(GEO.lib) return GEO.lib;
   GEO.lib=new Promise((res,rej)=>{
@@ -1125,7 +1137,7 @@ function openItem(it,cat){
   sel.value=want;if(sel.value!==want) sel.value=cats()[0];
   $('#it-newcat').value='';$('#it-newcat-wrap').hidden=sel.value!=='__new__';
   $('#it-title').value=it?it.title||'':'';
-  $('#it-note').value=it?it.note||'':'';
+  $('#it-note').value=it?it.note||'':'';$('#it-note2').value=it?it.note2||'':'';
   /* a new memory starts in the year (and month) being looked at */
   const now=isoDate(new Date());let day=now;
   if(S.view==='recap'){
@@ -1146,7 +1158,7 @@ $('#it-save').onclick=async()=>{
   if(category==='__new__'){category=$('#it-newcat').value.trim();if(!category){toast('给新分类起个名字');return;}if(kindOf(category)){toast('这个分类已经有了');return;}}
   const title=$('#it-title').value.trim();
   if(!title){toast('写个名称吧');return;}
-  const data={category,title,note:$('#it-note').value.trim(),date:$('#it-date').value||isoDate(new Date()),place:$('#it-place').value.trim(),...(ITgeo||{}),
+  const data={category,title,note:$('#it-note').value.trim(),note2:$('#it-note2').value.trim(),date:$('#it-date').value||isoDate(new Date()),place:$('#it-place').value.trim(),...(ITgeo||{}),
     createdAt:IT?IT.createdAt||Date.now():Date.now()};
   if(IT&&IT.sample) data.sample=true;
   const ok=await run(async()=>{
@@ -1183,7 +1195,7 @@ function buildSlides(year){
     if(!list.length) return;
     const p=pal[(ci+2)%pal.length],shown=list.slice(0,6);
     slides.push({dur:3600+shown.length*700,build:()=>slide(p,h('div',{class:'sl-in'},h('div',{class:'kick'},list.length+' 条'),h('h2',{},c),
-      h('div',{class:'items'},shown.map((it,i)=>h('div',{style:'--i:'+i},h('b',{},it.title),h('span',{},[it.date?fmtDay(it.date):'',it.place?'📍'+it.place:'',it.songs?it.songs.length+' 首':'',it.sub||'',it.note||''].filter(Boolean).join('  ·  ')))),
+      h('div',{class:'items'},shown.map((it,i)=>h('div',{style:'--i:'+i},h('b',{},it.title),h('span',{},[it.date?fmtDay(it.date):'',it.place?'📍'+it.place:'',it.songs?it.songs.length+' 首':'',it.sub||'',it.note||'',it.note2||''].filter(Boolean).join('  ·  ')))),
       list.length>6?h('div',{class:'more'},'还有 '+(list.length-6)+' 条…'):null)))});
   });
   if(photos.length){
@@ -1598,7 +1610,7 @@ $('#q-save').onclick=async()=>{
 /* ---------- site settings ---------- */
 function openSite(){
   $('#site-who').textContent=window.claude&&window.claude.userEmail?('已登录：'+window.claude.userEmail):'';
-  $('#site-title').value=S.settings.title||'我们的回忆';$('#site-sub').value=S.settings.subtitle||'';$('#site-since').value=S.settings.since||'';$('#site-gmaps').value=S.settings.gmapsKey||'';$('#site-tmdb').value=S.settings.tmdbKey||'';
+  $('#site-title').value=S.settings.title||'我们的回忆';$('#site-sub').value=S.settings.subtitle||'';$('#site-since').value=S.settings.since||'';$('#site-gmaps').value=S.settings.gmapsKey||'';$('#site-tmdb').value=S.settings.tmdbKey||'';$('#site-namea').value=S.settings.nameA||'';$('#site-nameb').value=S.settings.nameB||'';
   $('#siteDlg').showModal();
 }
 $('#site-cancel').onclick=()=>$('#siteDlg').close();
@@ -1606,7 +1618,7 @@ $('#site-logout').onclick=async()=>{if(window.claude&&window.claude.signOut) awa
 $('#site-save').onclick=async()=>{
   const title=$('#site-title').value.trim()||'我们的回忆';
   const gmapsKey=$('#site-gmaps').value.trim(),reload=!!GEO.lib&&gmapsKey!==gmKey(); /* the Maps script loads once per page */
-  if(await run(()=>S.db.doc('settings/site').set({...S.settings,title,subtitle:$('#site-sub').value.trim(),since:$('#site-since').value||null,gmapsKey,tmdbKey:$('#site-tmdb').value.trim()}),'已保存')){
+  if(await run(()=>S.db.doc('settings/site').set({...S.settings,title,subtitle:$('#site-sub').value.trim(),since:$('#site-since').value||null,gmapsKey,tmdbKey:$('#site-tmdb').value.trim(),nameA:$('#site-namea').value.trim(),nameB:$('#site-nameb').value.trim()}),'已保存')){
     $('#siteDlg').close();if(reload) location.reload();}
 };
 
@@ -1644,7 +1656,7 @@ async function clearSamples(){
 
 /* ---------- 听的歌 / 看的剧 (media.js) ---------- */
 let MD=null;
-function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,CUR_YEAR,changed:rerender}));}
+function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,CUR_YEAR,whoName,noteRows,changed:rerender}));}
 
 /* ---------- routing & render ---------- */
 const VIEWS=['home','album','quiz','recap','corner'];
@@ -1699,7 +1711,7 @@ function subscribe(){
     S.settings=snap.exists?{...snap.data()}:{};
     const s=JSON.stringify(S.settings);const changed=sig.settings!==s;sig.settings=s;
     if(!snap.metadata.fromCache) markLoaded('settings');
-    if(changed) rerender();
+    if(changed){drawNames();rerender();}
   },onErr);
 }
 applyTheme(false);

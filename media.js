@@ -3,7 +3,7 @@
    没开通时直接粘 YouTube 链接也能加。播放器必须看得见（YouTube 的规定）。
    海报来自 Bangumi 和中文维基百科（都不用账号和 key）；在“设置”里填了 TMDB key（存在数据库里，不进仓库）就改用 TMDB。也能自己传图。 */
 window.Media=function(A){
-  const {S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,CUR_YEAR}=A;
+  const {S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,CUR_YEAR,whoName,noteRows}=A;
 
   /* ---------- 搜索框的小工具：停顿一下再搜，中文输入法没选完字不搜 ---------- */
   function liveSearch(input,box,search,draw,wait,min){
@@ -67,23 +67,79 @@ window.Media=function(A){
       h('div',{class:'pl-sleeve'},h('span',{class:'pl-disc'}),
         h('span',{class:'pl-cover'+(arts.length===4?' four':'')},arts.length?arts.slice(0,arts.length===4?4:1).map(a=>h('img',{src:a,alt:'',loading:'lazy'})):'♪')),
       h('div',{class:'pl-text'},h('h3',{},it.title||'（未命名）',it.sample?h('span',{class:'tag',style:'margin-left:8px'},'示例'):null),
-        it.note?h('p',{},it.note):null,
+        noteRows(it),
         h('div',{class:'meta'},h('span',{},songs.length+' 首'),h('span',{class:'pl-go'},songs.length?'▶ 打开唱片机':'去加歌 →'))),
       h('button',{class:'btn small edit',type:'button','aria-label':'编辑',onclick:e=>{e.stopPropagation();editList(it);}},'编辑'));
     return el;
   }
   const posterSrc=it=>it.posterId?blobUrl(it.posterId):safeUrl(it.poster);
+  const TYPES={tv:'电视剧',movie:'电影',variety:'综艺'},STATUS={done:'已看完',watching:'正在追',dropped:'没看完'};
+  const subLine=it=>[it.type==='tv'?'':TYPES[it.type],it.sub].filter(Boolean).join(' · ');
+  const badge=it=>STATUS[it.status]?h('span',{class:'st st-'+it.status},STATUS[it.status]):null;
   function posterCard(it){
-    const src=posterSrc(it);
-    return h('button',{class:'poster',type:'button',onclick:()=>openShow(it.id)},
-      h('span',{class:'poster-img'},src?h('img',{src,alt:'',loading:'lazy'}):h('span',{},it.title||'（未命名）')),
+    const src=posterSrc(it),line=subLine(it);
+    const el=h('button',{class:'poster',type:'button','data-id':it.id,onclick:()=>{if(!el._moved) openShow(it.id);}},
+      h('span',{class:'poster-img'},src?h('img',{src,alt:'',loading:'lazy',draggable:'false'}):h('span',{},it.title||'（未命名）')),
       h('b',{},it.title||'（未命名）',it.sample?h('span',{class:'tag',style:'margin-left:6px'},'示例'):null),
-      it.sub?h('small',{},it.sub):null);
+      line?h('small',{},line):null,badge(it));
+    draggable(el);
+    return el;
+  }
+  /* drag posters into a new order: a mouse drags at once, a finger holds first so the page can still scroll */
+  function draggable(el){
+    let d=null;
+    el.addEventListener('pointerdown',e=>{
+      if(e.button||d) return;
+      el._moved=false;
+      const touch=e.pointerType!=='mouse',x=e.clientX,y=e.clientY;
+      d={ghost:null,timer:0,x,y};
+      const follow=()=>{d.ghost.style.left=(d.x-d.dx)+'px';d.ghost.style.top=(d.y-d.dy)+'px';};
+      const begin=()=>{
+        const r=el.getBoundingClientRect();
+        d.ghost=el.cloneNode(true);d.ghost.classList.add('drag-ghost');d.ghost.style.width=r.width+'px';
+        d.dx=x-r.left;d.dy=y-r.top;document.body.append(d.ghost);el.classList.add('dragging');el._moved=true;follow();
+      };
+      const move=ev=>{
+        d.x=ev.clientX;d.y=ev.clientY;
+        if(!d.ghost){
+          if(Math.hypot(d.x-x,d.y-y)<8) return;
+          if(touch){stop();return;} /* that was a scroll */
+          begin();
+        }
+        follow();
+        const t=(document.elementFromPoint(d.x,d.y)||document.body).closest('.poster'),grid=el.parentNode;
+        if(t&&t!==el&&t.parentNode===grid){
+          const kids=[...grid.children];
+          grid.insertBefore(el,kids.indexOf(el)<kids.indexOf(t)?t.nextSibling:t);
+        }
+      };
+      const stop=()=>{
+        clearTimeout(d.timer);
+        removeEventListener('pointermove',move);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);
+        const g=d.ghost;d=null;
+        if(g){g.remove();el.classList.remove('dragging');if(el.isConnected) reorder(el.parentNode);setTimeout(()=>{el._moved=false;},50);}
+      };
+      addEventListener('pointermove',move);addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+      if(touch) d.timer=setTimeout(begin,350);
+    });
+    el.addEventListener('touchmove',e=>{if(d&&d.ghost) e.preventDefault();},{passive:false});
+    el.addEventListener('contextmenu',e=>{if(d) e.preventDefault();});
+    el.addEventListener('dragstart',e=>e.preventDefault());
+  }
+  const orderKey=it=>it.order??it.createdAt??0;
+  function reorder(grid){
+    const list=[...grid.querySelectorAll('.poster')].map(p=>itemById(p.dataset.id)).filter(Boolean);
+    const keys=list.map(orderKey).sort((p,q)=>p-q); /* reuse the same numbers, so entries not on screen keep their place */
+    for(let k=1;k<keys.length;k++) if(keys[k]<=keys[k-1]) keys[k]=keys[k-1]+1;
+    const to=new Map(list.map((it,k)=>[it.id,keys[k]]).filter(([id,key])=>orderKey(itemById(id))!==key));
+    if(!to.size) return;
+    S.items=S.items.map(x=>to.has(x.id)?{...x,order:to.get(x.id)}:x);A.changed();
+    run(async()=>{for(const [id,order] of to) await S.db.doc('items/'+id).update({order});},'顺序已保存');
   }
   function section(kind,list,category){
     const add=()=>edit(null,category);
     if(!list.length) return h('div',{class:'cards'},h('button',{class:'card card-add',type:'button',onclick:add},
-      kind==='music'?'还没有歌单，点这里做一个（比如“我们的 Top 10”）':'还没有剧，点这里加一张海报'));
+      kind==='music'?'还没有歌单，点这里做一个（比如“我们的 Top 10”）':'还没有记录，点这里加一部剧、电影或综艺'));
     return kind==='music'?h('div',{class:'cards'},list.map(playlistCard)):h('div',{class:'posters'},list.map(posterCard));
   }
 
@@ -179,10 +235,10 @@ window.Media=function(A){
   function drawPlayer(){
     const it=itemById(P.id);
     if(!it){closePlayer();return;}
-    const songs=it.songs||[],sig=JSON.stringify([it.title,it.note,songs]);
+    const songs=it.songs||[],sig=JSON.stringify([it.title,it.note,it.note2,whoName(0),whoName(1),songs]);
     if(sig===P.sig) return;P.sig=sig;
     $('#pl-title').textContent=it.title||'（未命名）';
-    $('#pl-note').textContent=it.note||'';
+    $('#pl-note').replaceChildren(...noteRows(it));
     $('#pl-songs').replaceChildren(...songs.map((s,i)=>h('li',{},h('button',{type:'button',onclick:()=>{if(MODE.shuffle&&s.yt) reshuffle(s.yt);play(i);}},
       h('span',{class:'pl-no'},i+1),art(s.art,'pl-mini'),h('span',{class:'pl-two'},h('b',{},s.name),h('small',{},s.yt?s.artist:'需要重新添加'))))));
     const k=P.vid?songs.findIndex(s=>s.yt===P.vid):-1;
@@ -247,6 +303,7 @@ window.Media=function(A){
   async function save(it,category,data){
     const full={category,date:'',createdAt:it?it.createdAt||Date.now():Date.now(),year:it?A.yearOf(it):(S.view==='recap'?S.recapYear:CUR_YEAR),...data};
     if(it&&it.sample) full.sample=true;
+    if(it&&it.order!=null) full.order=it.order;
     let id=it&&it.id;
     const ok=await run(async()=>{
       if(id) await S.db.doc('items/'+id).set(full);else id=(await S.db.collection('items').add(full)).id;
@@ -279,7 +336,7 @@ window.Media=function(A){
     N.chain=N.chain.then(async()=>{ /* one after another, so quick taps don't overwrite each other */
       const it=itemById(id);if(!it) return;
       const songs=it.songs||[];if(songs.some(x=>x.id===song.id)) return;
-      if(!await save(it,it.category,{title:it.title,note:it.note||'',songs:[...songs,song]})) undo();
+      if(!await save(it,it.category,{title:it.title,note:it.note||'',note2:it.note2||'',songs:[...songs,song]})) undo();
       countSongs();
     }).catch(e=>{console.error(e);undo();});
   }
@@ -306,7 +363,7 @@ window.Media=function(A){
   function editList(it,category){
     L.it=it||null;L.cat=it?it.category:category;L.songs=(it&&it.songs||[]).slice();
     $('#ls-h').textContent=it?'编辑歌单':'新建歌单';
-    $('#ls-title').value=it?it.title||'':'';$('#ls-note').value=it?it.note||'':'';
+    $('#ls-title').value=it?it.title||'':'';$('#ls-note').value=it?it.note||'':'';$('#ls-note2').value=it?it.note2||'':'';
     drawPicked();$('#ls-del').hidden=!it;resetListDel();
     $('#listDlg').showModal();
   }
@@ -315,7 +372,7 @@ window.Media=function(A){
     const title=$('#ls-title').value.trim();if(!title){toast('给歌单起个名字');return;}
     if(L.busy) return;L.busy=true;
     try{
-      const id=await save(L.it,L.cat,{title,note:$('#ls-note').value.trim(),songs:L.songs});
+      const id=await save(L.it,L.cat,{title,note:$('#ls-note').value.trim(),note2:$('#ls-note2').value.trim(),songs:L.songs});
       if(!id) return;
       $('#listDlg').close();
       if(!L.it){openPlayer(id);addSongs(id);} /* a new one goes straight on to picking songs */
@@ -333,6 +390,7 @@ window.Media=function(A){
     if(!r.ok) throw oops('海报网站暂时连不上，过一会儿再试，或者自己上传一张。');
     return ((await r.json()).data||[]).filter(x=>!x.nsfw&&x.images&&x.images.common).slice(0,8).map(x=>({
       tmdbId:null,title:x.name_cn||x.name||'',sub:[String(x.date||'').slice(0,4),x.platform].filter(Boolean).join(' · '),
+      type:/电影|剧场版/.test(x.platform||'')?'movie':/综艺/.test(x.platform||'')?'variety':'tv',
       poster:x.images.common,overview:String(x.summary||'').slice(0,400),url:'https://bgm.tv/subject/'+x.id}));
   }
   /* 中文维基 has the posters of many new Chinese dramas that Bangumi does not list */
@@ -346,7 +404,8 @@ window.Media=function(A){
       const d=p.description||'';
       return d?SHOW.test(d)&&!/演员|演員/.test(d):/是[^。]{0,60}?(剧|劇|电影|電影|动画|動畫|综艺|綜藝)/.test(p.extract||'');
     }).map(p=>({tmdbId:null,title:((p.varianttitles||{})['zh-cn']||p.title).replace(/\s*[（(][^（()）]*[)）]$/,''),
-      sub:[(/\d{4}/.exec(p.description||p.extract||'')||[])[0],'维基百科'].filter(Boolean).join(' · '),
+      sub:(/\d{4}/.exec(p.description||p.extract||'')||[])[0]||'',
+      type:/综艺|綜藝|真人秀/.test(p.description||'')?'variety':/电影|電影/.test(p.description||'')?'movie':'tv',
       poster:p.thumbnail.source,overview:(p.extract||'').slice(0,400),url:'https://zh.wikipedia.org/wiki/'+encodeURIComponent(p.title)}));
   }
   /* without a TMDB key: ask both, and when some titles match what was typed, drop the loose guesses */
@@ -355,6 +414,7 @@ window.Media=function(A){
     if(res.every(x=>x.status==='rejected')) throw res[0].reason;
     const [bgm,wiki]=res.map(x=>x.value||[]);
     const key=t=>String(t).toLowerCase().replace(/[\s:：·]/g,''),want=key(q),hit=x=>key(x.title).includes(want);
+    for(const b of bgm) if(!b.overview){const w=wiki.find(x=>key(x.title)===key(b.title));if(w) b.overview=w.overview;} /* Bangumi often has no intro for new Chinese dramas */
     const hits=[...bgm.filter(hit),...wiki.filter(x=>hit(x)&&!bgm.some(b=>key(b.title)===key(x.title)))];
     return (hits.length?hits:[...bgm,...wiki]).slice(0,8);
   }
@@ -367,11 +427,17 @@ window.Media=function(A){
     const d=await r.json();
     return (d.results||[]).filter(x=>(x.media_type==='tv'||x.media_type==='movie')&&x.poster_path).slice(0,8).map(x=>{
       const year=String(x.first_air_date||x.release_date||'').slice(0,4);
-      return {tmdbId:x.id,title:x.name||x.title||'',sub:[year,x.media_type==='tv'?'剧集':'电影'].filter(Boolean).join(' · '),
+      return {tmdbId:x.id,title:x.name||x.title||'',sub:year,type:x.media_type==='movie'?'movie':'tv',
         poster:'https://image.tmdb.org/t/p/w500'+x.poster_path,overview:x.overview||'',url:'https://www.themoviedb.org/'+x.media_type+'/'+x.id};
     });
   }
-  const E={it:null,cat:'',pick:{},busy:false};
+  const E={it:null,cat:'',pick:{},status:'',busy:false};
+  function drawChips(){
+    const row=(box,all,now,set)=>$(box).replaceChildren(...Object.entries(all).map(([k,label])=>
+      h('button',{type:'button',class:'chip'+(now===k?' on':''),'aria-pressed':String(now===k),onclick:()=>{set(now===k?'':k);drawChips();}},label)));
+    row('#sh-type',TYPES,E.pick.type,v=>{E.pick.type=v;});
+    row('#sh-status',STATUS,E.status,v=>{E.status=v;});
+  }
   function drawPoster(){
     const box=$('#sh-poster'),src=E.pick.posterId?blobUrl(E.pick.posterId):safeUrl(E.pick.poster);
     box.replaceChildren(...[src?h('img',{src,alt:''}):h('span',{class:'muted'},'还没有海报'),
@@ -382,17 +448,18 @@ window.Media=function(A){
     $('#sh-found').replaceChildren(h('div',{class:'sh-grid'},list.map(x=>h('button',{type:'button',class:'poster',onclick:()=>{
         E.pick={...x,posterId:null};$('#sh-title').value=x.title;
         if(!$('#sh-url').value.trim()||/themoviedb\.org|bgm\.tv|wikipedia\.org/.test($('#sh-url').value)) $('#sh-url').value=x.url;
-        resetShowSearch();drawPoster();}},
-      h('span',{class:'poster-img'},h('img',{src:x.poster,alt:'',loading:'lazy'})),h('b',{},x.title),h('small',{},x.sub)))),
+        resetShowSearch();drawPoster();drawChips();}},
+      h('span',{class:'poster-img'},h('img',{src:x.poster,alt:'',loading:'lazy'})),h('b',{},x.title),h('small',{},subLine(x))))),
       h('p',{class:'muted md-note'},tmdbKey()?'This product uses the TMDB API but is not endorsed or certified by TMDB.':'海报和简介来自 Bangumi 番组计划、维基百科'));
   },400);
   function editShow(it,category){
     E.it=it||null;E.cat=it?it.category:category;
-    E.pick=it?{poster:it.poster||'',posterId:it.posterId||null,sub:it.sub||'',overview:it.overview||'',tmdbId:it.tmdbId||null}:{};
-    $('#sh-h').textContent=it?'编辑':'添加一部剧';
-    $('#sh-title').value=it?it.title||'':'';$('#sh-note').value=it?it.note||'':'';$('#sh-url').value=it?it.url||'':'';
+    E.pick=it?{poster:it.poster||'',posterId:it.posterId||null,sub:it.sub||'',overview:it.overview||'',tmdbId:it.tmdbId||null,type:it.type||''}:{};
+    E.status=it&&it.status||'';
+    $('#sh-h').textContent=it?'编辑':'添加剧 / 电影 / 综艺';
+    $('#sh-title').value=it?it.title||'':'';$('#sh-note').value=it?it.note||'':'';$('#sh-note2').value=it?it.note2||'':'';$('#sh-url').value=it?it.url||'':'';
     resetShowSearch();
-    drawPoster();$('#sh-del').hidden=!it;resetShowDel();
+    drawPoster();drawChips();$('#sh-del').hidden=!it;resetShowDel();
     $('#showDlg').showModal();
   }
   $('#sh-file').onchange=async()=>{
@@ -409,8 +476,8 @@ window.Media=function(A){
     if(E.busy) return;E.busy=true;
     try{
       const old=E.it&&E.it.posterId;
-      if(await save(E.it,E.cat,{title,note:$('#sh-note').value.trim(),url,poster:E.pick.poster||'',posterId:E.pick.posterId||null,
-          sub:E.pick.sub||'',overview:E.pick.overview||'',tmdbId:E.pick.tmdbId||null})){
+      if(await save(E.it,E.cat,{title,note:$('#sh-note').value.trim(),note2:$('#sh-note2').value.trim(),url,poster:E.pick.poster||'',posterId:E.pick.posterId||null,
+          sub:E.pick.sub||'',overview:E.pick.overview||'',tmdbId:E.pick.tmdbId||null,type:E.pick.type||'',status:E.status})){
         if(old&&old!==E.pick.posterId&&S.assets) S.assets.delete(old).catch(e=>console.error(e));
         $('#showDlg').close();if($('#showView').open) drawShow();
       }
@@ -428,12 +495,26 @@ window.Media=function(A){
     const src=posterSrc(it);
     $('#sv-title').textContent=it.title||'（未命名）';
     $('#sv-body').replaceChildren(...[src?h('img',{class:'sv-poster',src,alt:''}):null,
-      it.sub?h('div',{class:'muted'},it.sub):null,
-      it.note?h('p',{class:'mem-note'},it.note):null,
+      subLine(it)?h('div',{class:'muted'},subLine(it)):null,badge(it),
+      ...noteRows(it,'mem-note'),
       it.overview?h('p',{class:'muted sv-over'},it.overview):null,
       safeUrl(it.url)?ext(it.url,/themoviedb\.org/.test(it.url)?'在 TMDB 看详情 ↗':/bgm\.tv/.test(it.url)?'在 Bangumi 看详情 ↗':/wikipedia\.org/.test(it.url)?'在维基百科看详情 ↗':'打开链接 ↗'):null].filter(Boolean));
   }
-  function openShow(id){shown=id;drawShow();if(itemById(id)&&!$('#showView').open) $('#showView').showModal();}
+  /* an entry saved without an intro gets it from Wikipedia the first time it is opened (same title only) */
+  const tried=new Set();
+  async function fillIntro(it){
+    if(!it||it.overview||it.sample||!it.url||tried.has(it.id)) return;tried.add(it.id);
+    try{
+      const same=t=>String(t).toLowerCase().replace(/[\s:：·]/g,'');
+      const w=(await searchWiki(it.title)).find(x=>same(x.title)===same(it.title));
+      const now=itemById(it.id);
+      if(!w||!w.overview||!now||now.overview) return;
+      await S.db.doc('items/'+it.id).update({overview:w.overview});
+      S.items=S.items.map(x=>x.id===it.id?{...x,overview:w.overview}:x);
+      if($('#showView').open&&shown===it.id) drawShow();
+    }catch(e){console.error(e);}
+  }
+  function openShow(id){shown=id;drawShow();if(itemById(id)&&!$('#showView').open) $('#showView').showModal();fillIntro(itemById(id));}
   $('#sv-close').onclick=()=>$('#showView').close();
   $('#sv-edit').onclick=()=>{const it=itemById(shown);if(it) editShow(it);};
   $('#showView').addEventListener('click',e=>{if(e.target===$('#showView')) $('#showView').close();});
