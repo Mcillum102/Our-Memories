@@ -770,3 +770,5 @@ button.month:hover{transform:translateY(-3px);border-color:var(--accent)}
 .stackset>h3{margin:0;font-size:15px;padding-left:9px;border-left:4px solid var(--sc,var(--line))}
 .ltag{border-color:var(--sc)!important}
 .mem-visit p{flex-basis:100%;margin:2px 0 4px;color:var(--ink);font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.mem-photos .mem-addto{border:1.5px dashed var(--line);background:transparent}
+.mem-visit .edit-link{margin-left:auto}
