@@ -42,7 +42,7 @@ const CUR_YEAR=new Date().getFullYear();
 const DEFAULT_CATS=['我们的经历','吃的东西','听的歌','看的剧'];
 const MC_SECONDS=60;
 const S={db:null,assets:null,sample:null,sampleImg:false,dbState:'connecting',photos:[],items:[],quiz:[],notes:[],wishes:[],settings:{},loaded:{},
-  view:'home',albumItem:null,albumYear:'all',albumMode:'wall',recapYear:CUR_YEAR,slow:false,uploading:'',sel:null,
+  view:'home',albumItem:null,albumYear:'all',albumMode:'wall',recapYear:CUR_YEAR,recapMonth:null,slow:false,uploading:'',sel:null,
   theme:'day',themeMode:Pref.get('theme','auto'),fxOn:Pref.get('fx',!REDUCE)};
 
 /* ---------- small helpers ---------- */
@@ -136,8 +136,13 @@ function textMatch(input,q){
   const g=normText(input);if(!g) return false;
   return textAnswers(q).some(a=>{const n=normText(a);return n&&(g===n||(n.length>=2&&g.includes(n)));});
 }
+/* the first recap is one whole year; every later year unlocks month by month, on the 1st */
+const FIRST_YEAR=2026;
+const monthOpen=(y,m)=>Date.now()>=new Date(y,m,1).getTime();
+function monthOf(r){const d=String(r.date||'');return d.length>=7?+d.slice(5,7)-1:new Date(r.createdAt||Date.now()).getMonth();}
 function years(){
-  const set=new Set([CUR_YEAR]);
+  const set=new Set([CUR_YEAR,FIRST_YEAR,FIRST_YEAR+1]);
+  if(new Date().getMonth()===11) set.add(CUR_YEAR+1); /* next year's page appears in December */
   S.photos.forEach(p=>set.add(yearOf(p)));S.items.forEach(i=>set.add(yearOf(i)));
   return [...set].sort((a,b)=>b-a);
 }
@@ -859,12 +864,19 @@ $('#show-pause').onclick=()=>{SH.paused=!SH.paused;$('#show-pause').textContent=
 /* ---------- recap ---------- */
 function renderRecap(anim){
   const v=mount('v-recap',anim);
-  const ys=years();if(!ys.includes(S.recapYear)) S.recapYear=ys[0];
-  const y=S.recapYear;
-  const items=S.items.filter(i=>yearOf(i)===y);
-  const photos=sortedPhotos().filter(p=>yearOf(p)===y);
-  v.append(h('div',{class:'page-h'},h('h1',{},y+' 年度回顾'),h('span',{class:'grow'}),
-    h('div',{class:'chips'},ys.map(yy=>h('button',{class:'chip'+(yy===y?' on':''),type:'button',onclick:()=>{S.recapYear=yy;renderRecap(false);}},yy)))));
+  const ys=years().sort((p,q)=>p-q);if(!ys.includes(S.recapYear)) S.recapYear=CUR_YEAR;
+  const y=S.recapYear,monthly=y>FIRST_YEAR,locked=monthly&&!monthOpen(y,0);
+  if(!monthly||(S.recapMonth!=null&&!monthOpen(y,S.recapMonth))) S.recapMonth=null;
+  let items=S.items.filter(i=>yearOf(i)===y);
+  let photos=sortedPhotos().filter(p=>yearOf(p)===y);
+  v.append(h('div',{class:'page-h'},h('h1',{},y+(monthly?' 回顾':' 年度回顾')),h('span',{class:'grow'}),
+    h('div',{class:'years',role:'group','aria-label':'选年份'},ys.map(yy=>h('button',{class:'yearbtn'+(yy===y?' on':''),type:'button','aria-pressed':String(yy===y),
+      onclick:()=>{S.recapYear=yy;S.recapMonth=null;renderRecap(false);}},yy,yy>FIRST_YEAR&&!monthOpen(yy,0)?h('span',{},'🔒'):null)))));
+  if(monthly){
+    v.append(monthGrid(y,items,photos));
+    if(locked){reveal(v);return;}
+    if(S.recapMonth!=null){items=items.filter(i=>monthOf(i)===S.recapMonth);photos=photos.filter(p=>monthOf(p)===S.recapMonth);}
+  }
   const play=h('button',{class:'playbtn',type:'button',onclick:()=>openStory(y)},'播放 '+y+' 回顾');
   play.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24"><path d="M7 4.5v15l13-7.5z"/></svg>');
   v.append(play);
@@ -882,6 +894,19 @@ function renderRecap(anim){
   if(photos.length) v.append(highlights(y,photos));
   v.append(h('div',{style:'text-align:center'},h('button',{class:'btn',type:'button',onclick:()=>openItem(null,'__new__')},'+ 新增一个 section')));
   reveal(v);
+}
+function monthGrid(y,items,photos){
+  const months=[...Array(12).keys()],open=months.filter(m=>monthOpen(y,m)).length;
+  const days=Math.ceil((new Date(y,0,1).getTime()-Date.now())/864e5);
+  return h('div',{class:'rv'},
+    h('p',{class:'muted months-note'},open?'已解锁 '+open+' / 12 个月。点一个月只看那个月，再点一下看全年。':'每到一个月解锁一格，还有 '+days+' 天解锁 1 月。'),
+    h('div',{class:'months'},months.map(m=>{
+      if(!monthOpen(y,m)) return h('div',{class:'month locked'},h('b',{},(m+1)+' 月'),h('span',{},'🔒'),h('small',{},(m+1)+' 月 1 日解锁'));
+      const np=photos.filter(p=>monthOf(p)===m).length,ni=items.filter(i=>monthOf(i)===m).length;
+      return h('button',{type:'button',class:'month'+(S.recapMonth===m?' on':''),'aria-pressed':String(S.recapMonth===m),
+          onclick:()=>{S.recapMonth=S.recapMonth===m?null:m;renderRecap(false);}},
+        h('b',{},(m+1)+' 月'),h('small',{},[np?np+' 张照片':'',ni?ni+' 条回忆':''].filter(Boolean).join(' · ')||'还没记东西'));
+    })));
 }
 /* 照片精选: one pile per tag, at most five photos showing */
 const PILE=[[-2,0,0],[6,11,3],[-8,-12,6],[11,17,10],[-13,-18,12]]; /* rotation, x, y of each sheet from the top down */
@@ -1073,7 +1098,13 @@ function openItem(it,cat){
   $('#it-newcat').value='';$('#it-newcat-wrap').hidden=sel.value!=='__new__';
   $('#it-title').value=it?it.title||'':'';
   $('#it-note').value=it?it.note||'':'';
-  $('#it-date').value=it?it.date||'':(S.view==='recap'&&S.recapYear!==CUR_YEAR?S.recapYear+'-01-01':isoDate(new Date()));
+  /* a new memory starts in the year (and month) being looked at */
+  const now=isoDate(new Date());let day=now;
+  if(S.view==='recap'){
+    if(S.recapMonth!=null){const ym=S.recapYear+'-'+String(S.recapMonth+1).padStart(2,'0');day=now.startsWith(ym)?now:ym+'-01';}
+    else if(S.recapYear!==CUR_YEAR) day=S.recapYear+'-01-01';
+  }
+  $('#it-date').value=it?it.date||'':day;
   $('#it-place').value=it?it.place||'':'';
   ITgeo=it&&it.placeId?{placeId:it.placeId}:it&&it.lat!=null&&it.lng!=null?{lat:it.lat,lng:it.lng}:null;
   geoReset();GEO.label='';drawGeo();
