@@ -101,7 +101,22 @@ const isFood=c=>c===catNow(1),isDay=c=>c===catNow(4),photoFirst=c=>isFood(c)||is
 const photoCats=()=>cats().filter(c=>!kindOf(c));
 function catColor(name){const i=cats().indexOf(name);return 'var(--c'+(((i<0?0:i)%6)+1)+')';}
 let toastT;
-function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3200);}
+/* Messages used to sit under any open window (a window is drawn above the whole page), so "写个名称吧" and the like
+   were never seen. Now the message is lifted above the windows each time it shows. */
+function toast(msg){
+  const t=$('#toast');t.textContent=msg;
+  if(t.showPopover){if(!t.popover) t.popover='manual';try{if(t.matches(':popover-open')) t.hidePopover();t.showPopover();}catch(e){}}
+  else{const top=[...document.querySelectorAll('dialog[open]')].filter(d=>d.matches(':modal')).pop();if((top||document.body)!==t.parentNode) (top||document.body).append(t);}
+  t.classList.remove('show');void t.offsetWidth;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3600);
+}
+document.addEventListener('close',e=>{const t=$('#toast');if(t&&e.target&&e.target!==document.body&&e.target.contains&&e.target.contains(t)) document.body.append(t);},true);
+/* say what is missing, and show where: the field glows and comes into view */
+function need(el,msg){
+  toast(msg);if(!el) return;
+  el.classList.remove('need');void el.offsetWidth;el.classList.add('need');setTimeout(()=>el.classList.remove('need'),2400);
+  try{el.scrollIntoView({block:'center',behavior:REDUCE?'auto':'smooth'});}catch(e){}
+  if(/INPUT|TEXTAREA/.test(el.tagName)) try{el.focus({preventScroll:true});}catch(e){}
+}
 function errMsg(e){
   const c=e&&e.code;
   if(c==='invalid_argument') return '保存失败：你可能没有编辑权限，或内容有误';
@@ -560,7 +575,7 @@ function renderAlbum(anim){
   const fileIn=h('input',{type:'file',accept:'image/*',multiple:true,hidden:true,id:'file-in',onchange:e=>{uploadFiles([...e.target.files]);e.target.value='';}});
   const canUp=!!S.assets&&!!S.db&&!S.uploading;
   v.append(h('div',{class:'toolbar'},
-    h('label',{class:'btn primary'+(canUp?'':' disabled'),for:'file-in'},S.uploading||'上传照片'),fileIn,
+    h('label',{class:'btn primary'+(canUp?'':' soft'),for:'file-in',onclick:e=>{if(canUp) return;e.preventDefault();toast(S.uploading?'上一批还在传，传完再选':!S.db?'还在连接云端，稍等一下':'现在还不能上传照片（需要编辑权限）');}},S.uploading||'上传照片'),fileIn,
     tag&&!isGroup(tag)&&all.length?h('button',{class:'btn',type:'button',onclick:()=>openTagPick(tag)},'从相册里挑'):null,
     list.length?h('button',{class:'btn',type:'button',onclick:()=>openShow(list)},'▶ 放映'):null,
     list.length?h('button',{class:'btn'+(S.sel?' primary':''),type:'button',onclick:()=>{S.sel=S.sel?null:new Set();renderAlbum(false);}},S.sel?'完成':'☑ 多选'):null,
@@ -734,7 +749,7 @@ function openBulkDate(){
 $('#bd-cancel').onclick=()=>$('#bulkDateDlg').close();
 $('#bd-save').onclick=async()=>{
   const date=$('#bd-date').value,time=$('#bd-time').value,photos=selected();
-  if(!date){toast('选一个日期');return;}
+  if(!date){need($('.pk[data-for=bd-date]')||$('#bd-date'),'选一个日期');return;}
   if(await patchPhotos(photos,()=>time?{date,time}:{date},'已改 '+photos.length+' 张的时间')){$('#bulkDateDlg').close();renderAlbum(false);}
 };
 const hasMap=it=>!!gmKey()&&(!!it.placeId||(it.lat!=null&&it.lng!=null));
@@ -891,7 +906,7 @@ $('#ulDlg').addEventListener('close',()=>{UL.urls.forEach(u=>URL.revokeObjectURL
 $('#ul-save').onclick=async()=>{
   if(UL.busy) return;
   const typed=$('#ul-pick .tk-q'),left=!UL.tag&&!UL.name&&typed&&typed.value.trim();
-  if(left){UL.cat=UL.cat||null;toast('「'+left+'」还没选上：点一下列表里的那一行');return;}
+  if(left){UL.cat=UL.cat||null;need($('#ul-pick .tk-list')||$('#ul-pick'),'「'+left+'」还没选上：点一下列表里的那一行（新建或已有的）');return;}
   UL.busy=true;
   try{
     const files=UL.files,name=UL.name,day=$('#ul-date-row').hidden?'':$('#ul-date').value;
@@ -1301,11 +1316,11 @@ function itemCard(it){
 }
 
 /* activity detail popup */
-const MEM={id:null,sig:'',psig:'',pending:null,pick:null,v:0}; /* pick: photo ids while choosing the five */
+const MEM={id:null,sig:'',psig:'',pending:null,pick:null,mv:null,v:0}; /* pick: photo ids while choosing the five; mv: photo ids being moved between visits */
 function openMemory(id){
   const x=itemById(id);
   if(x&&kindOf(x.category)){media().open(id);return;}
-  MEM.id=id;MEM.sig=MEM.psig='';MEM.pick=null;MEM.v=0;dayForm(false);drawMem();$('#memDlg .dlg').scrollTop=0;
+  MEM.id=id;MEM.sig=MEM.psig='';MEM.pick=null;MEM.mv=null;MEM.v=0;dayForm(false);drawMem();$('#memDlg .dlg').scrollTop=0;
   if(itemById(id)&&!$('#memDlg').open){$('#memDlg').showModal();bkOpen('memDlg',()=>$('#memDlg').close());}
 }
 /* from a photo tag or the album: go to 回顾 and show that activity */
@@ -1351,26 +1366,30 @@ function drawMem(){
     $('#mem-where').replaceChildren(...[link&&!visitsOf(it).length?h('div',{class:'tagmeta'},link):null,hasMap(at)?mapFrame(at):null].filter(Boolean));
   }
   const ps=photosOf(it.id),pick=MEM.pick,own=(it.picks||[]).filter(id=>ps.some(p=>p.id===id));
-  const psig=JSON.stringify([kids.map(k=>[k.id,k.title,k.date,k.dates]),it.visits,ps.map(p=>p.id+blobUrl(p.assetId)),pick,own]);
+  const mv=MEM.mv,psig=JSON.stringify([kids.map(k=>[k.id,k.title,k.date,k.dates]),it.visits,ps.map(p=>p.id+blobUrl(p.assetId)+p.date+(p.place||'')),pick,own,mv]);
   if(psig!==MEM.psig||!$('#mem-photos').childElementCount){
     MEM.psig=psig;
     const tap=(p)=>{
+      if(mv){MEM.mv=mv.includes(p.id)?mv.filter(x=>x!==p.id):[...mv,p.id];const top=$('#memDlg .dlg').scrollTop;drawMem();$('#memDlg .dlg').scrollTop=top;return;}
       if(!pick) return openLB(p.id,ps);
       if(pick.includes(p.id)) MEM.pick=pick.filter(x=>x!==p.id);
       else if(pick.length>=PICKS){toast('最多选 '+PICKS+' 张，先去掉一张');return;}
       else MEM.pick=[...pick,p.id];
       const top=$('#mem-photos').scrollTop,dt=$('#memDlg').scrollTop;drawMem();$('#mem-photos').scrollTop=top;$('#memDlg').scrollTop=dt;
     };
-    $('#mem-photos').classList.toggle('picking',!!pick);
-    const thumb=p=>{const k=pick?pick.indexOf(p.id):-1;
-      return h('button',{type:'button',class:k>=0?'picked':'','aria-label':p.caption||(pick?'选这张':'查看照片'),'aria-pressed':pick?String(k>=0):null,onclick:()=>tap(p)},
-        h('img',{src:thumbUrl(p.assetId),alt:p.caption||'',loading:'lazy'}),k>=0?h('span',{class:'pick-no'},k+1):null);};
+    $('#mem-photos').classList.toggle('picking',!!(pick||mv));
+    const thumb=p=>{const k=pick?pick.indexOf(p.id):-1,on=mv&&mv.includes(p.id);
+      return h('button',{type:'button',class:k>=0||on?'picked':'','aria-label':p.caption||(pick||mv?'选这张':'查看照片'),'aria-pressed':pick||mv?String(k>=0||!!on):null,onclick:()=>tap(p)},
+        h('img',{src:thumbUrl(p.assetId),alt:p.caption||'',loading:'lazy'}),k>=0?h('span',{class:'pick-no'},k+1):on?h('span',{class:'pick-no'},'✓'):null);};
     const vis=visitsOf(it),{each,rest}=visitPhotos(it),parts=[];
+    if(vis.length>1&&ps.length&&!pick) parts.push(mv?h('div',{class:'mem-visit mem-mv-tip'},h('span',{},mv.length?'已选 '+mv.length+' 张，点那一次旁边的「挪到…」':'点照片选中（可以选好几张），再点要挪去的那一次'),h('button',{type:'button',class:'btn small primary',onclick:()=>{MEM.mv=null;drawMem();}},'完成')):
+      h('div',{class:'mem-visit mem-mv-tip'},h('span',{class:'muted'},'照片放错了第几次？'),h('button',{type:'button',class:'btn small',id:'mem-mv',onclick:()=>{MEM.mv=[];drawMem();}},'在几次之间挪照片')));
     vis.forEach((v,k)=>parts.push(
       h('div',{class:'mem-visit'},h('b',{},'第 '+(k+1)+' 次'),h('span',{},fmtFull(v.date)),placeLink(v),
+        mv?h('button',{type:'button',class:'btn small primary mem-moveto',disabled:!mv.length||mv.every(id=>each[k].some(p=>p.id===id))?true:null,onclick:()=>visitMove(it,k)},mv.length?'挪到第 '+(k+1)+' 次':'先选照片'):
         pick||!S.photos.length?null:h('a',{href:'#',class:'edit-link',onclick:e=>{e.preventDefault();openTagPick(it,k);}},'从相册里挑'),v.note?h('p',{},v.note):null),
       ...each[k].map(thumb),
-      ...(pick?[]:[h('button',{type:'button',class:'fp-add mem-addto','aria-label':'给第 '+(k+1)+' 次加照片',onclick:()=>{MEM.to=k;$('#mem-file').click();}},'＋ 加照片')])));
+      ...(pick||mv?[]:[h('button',{type:'button',class:'fp-add mem-addto','aria-label':'给第 '+(k+1)+' 次加照片',onclick:()=>{MEM.to=k;$('#mem-file').click();}},'＋ 加照片')])));
     if(vis.length&&rest.length) parts.push(h('div',{class:'mem-visit'},h('b',{},'其他日期')));
     $('#mem-add').hidden=vis.length>0||grp; /* each time has its own button, and so has a 合集 */
     $('#mem-move').hidden=grp||!!kindOf(it.category);
@@ -1383,10 +1402,16 @@ function drawMem(){
         ...(loose.length?[h('div',{class:'mem-visit'},h('b',{},'没有细分的照片')),...loose.map(thumb)]:[]));
     }else $('#mem-photos').replaceChildren(...parts,...(vis.length||ps.length?rest.map(thumb):[h('div',{class:'muted mem-none'},'还没有照片。')]));
     const redo=v=>()=>{MEM.pick=v;drawMem();};
+    if(mv){$('#mem-pick').replaceChildren();return;}
     $('#mem-pick').replaceChildren(...(ps.length<=PICKS?[]:pick?[h('span',{class:'muted'},'选 '+PICKS+' 张放进照片精选，第 1 张在最上面（'+pick.length+' / '+PICKS+'）'),
         h('button',{type:'button',class:'btn small',onclick:redo(null)},'取消'),h('button',{type:'button',class:'btn small primary',id:'mem-pick-save',onclick:savePicks},'保存')]:
       [h('button',{type:'button',class:'btn small',onclick:redo(own)},own.length?'换精选照片（已选 '+own.length+' 张）':'挑 '+PICKS+' 张做精选')]));
   }
+}
+/* photos chosen in the detail window go to another time (第几次): its date and place */
+async function visitMove(it,k){
+  const ids=MEM.mv||[],photos=S.photos.filter(p=>ids.includes(p.id));if(!photos.length) return;
+  if(await patchPhotos(photos,p=>withOwn(p,tagFill(it.id,p,k)),'已把 '+photos.length+' 张挪到第 '+(k+1)+' 次')){MEM.mv=[];drawMem();if(S.view==='album') renderAlbum(false);}
 }
 /* another day for this memory, added right in the detail window */
 function dayForm(open){
@@ -1402,7 +1427,7 @@ $('#mv-cancel').onclick=()=>dayForm(false);
 $('#mv-save').onclick=async()=>{
   const it=itemById(MEM.id),date=$('#mv-date').value,place=$('#mv-place').value.trim();
   if(!it||MEM.busy) return;
-  if(!date){toast('先选日期');return;}
+  if(!date){need($('.pk[data-for=mv-date]')||$('#mv-date'),'先选日期');return;}
   const vis=visitsOf(it),days=daysOf(it);let patch;
   if(!vis.length&&days.length>1){ /* a stretch of days: just one more day */
     if(days.includes(date)){toast('这一天已经在里面了');return;}
@@ -1481,7 +1506,7 @@ function openCat(name){CAT=name;$('#cat-name').value=name;$('#catDlg').showModal
 $('#cat-cancel').onclick=()=>$('#catDlg').close();
 $('#cat-save').onclick=async()=>{
   const old=CAT,name=$('#cat-name').value.trim();
-  if(!name){toast('名字不能空着');return;}
+  if(!name){need($('#cat-name'),'名字不能空着');return;}
   if(name===old){$('#catDlg').close();return;}
   if(cats().includes(name)){toast('已经有叫这个名字的分类了');return;}
   const ren={...(S.settings.catNames||{})};
@@ -1669,7 +1694,7 @@ function drawKids(){
         h('span',{},h('b',{},k.title||'（未命名）'),h('small',{},[fmtDays(k),up&&!(IT&&up.id===IT.id)?'现在在「'+up.title+'」里':''].filter(Boolean).join(' · '))),h('em',{class:on?'':'off'},on?'✓':'＋'));})):'');
 }
 async function saveGroup(){
-  const title=$('#it-title').value.trim();if(!title){toast('写个名称吧');$('#it-title').focus();return;}
+  const title=$('#it-title').value.trim();if(!title){need($('#it-title'),'先给合集起个名字');return;}
   if(FP.busy) return;FP.busy=true;
   try{
     const old=IT||{},data={category:GP.cat,title,group:true,note:$('#it-note').value.trim(),note2:$('#it-note2').value.trim(),date:old.date||isoDate(new Date()),place:'',...(old.picks?{picks:old.picks}:{}),createdAt:old.createdAt||Date.now()};
@@ -1719,7 +1744,7 @@ function openItem(it,cat,parent){
 }
 /* several visits share the date and place boxes: VIS.list holds them all, VIS.i is the one being edited */
 const VIS={on:false,list:[],i:0};
-function visKeep(){if(VIS.on) VIS.list[VIS.i]={date:$('#it-date').value,place:$('#it-place').value.trim(),note:$('#it-visnote').value.trim(),...(ITgeo||{})};}
+function visKeep(){if(VIS.on){const was=VIS.list[VIS.i];VIS.list[VIS.i]={date:$('#it-date').value,place:$('#it-place').value.trim(),note:$('#it-visnote').value.trim(),...(ITgeo||{}),...(was&&was._k!=null?{_k:was._k}:{})};}}
 function visGo(i){
   VIS.i=i;const v=VIS.list[i];$('#it-date').value=v.date||'';$('#it-place').value=v.place||'';$('#it-visnote').value=v.note||'';geoShow('it',v);drawCal();
 }
@@ -1740,7 +1765,7 @@ function drawVis(){
 /* one day uses the date box; several use a small calendar, a stretch at a time or day by day */
 const CAL={many:false,days:new Set(),y:0,m:0,span:true,from:null};
 function calOpen(it,day){
-  VIS.on=visitsOf(it).length>0;VIS.list=visitsOf(it).map(v=>({...v}));VIS.i=0;
+  VIS.on=visitsOf(it).length>0;VIS.list=visitsOf(it).map((v,k)=>({...v,_k:k}));VIS.i=0; /* _k: which time it was, so its photos can follow a new date */
   CAL.days=new Set(it?daysOf(it):[]);CAL.many=!VIS.on&&CAL.days.size>1;CAL.span=true;CAL.from=null;
   $('#it-date').value=it?it.date||'':day;calGo($('#it-date').value||isoDate(new Date()));drawCal();
 }
@@ -1779,7 +1804,7 @@ $('#it-cancel').onclick=()=>$('#itemDlg').close();
 /* every photo becomes an entry of its own */
 async function saveSplit(category){
   const list=[...FP.list],bare=list.findIndex(x=>!(x.name||'').trim());
-  if(bare>=0){toast('第 '+(bare+1)+' 张还没写名字');$$('.fp-cell input')[bare].focus();return;}
+  if(bare>=0){need($$('.fp-cell input:not(.pk-native)')[bare],'第 '+(bare+1)+' 张还没写名字');return;}
   if(list.some(x=>x.file)&&(S.uploading||!S.assets)){toast(S.uploading?'上一批照片还在传，等一下再保存':'现在还不能上传照片');return;}
   if(FP.busy) return;FP.busy=true;
   try{
@@ -1805,20 +1830,22 @@ $('#it-save').onclick=async()=>{
   const category=$('#it-cat').value;
   if(FP.split){saveSplit(category);return;}
   const title=$('#it-title').value.trim();
-  if(!title){toast('写个名称吧');$('#it-title').focus();return;}
+  if(!title){need($('#it-title'),isFood(category)?'先写菜名或店名':'先写个名称');return;}
   const data={category,title,note:$('#it-note').value.trim(),note2:$('#it-note2').value.trim(),...dateFields(CAL.many?[...CAL.days]:[$('#it-date').value]),place:$('#it-place').value.trim(),...(ITgeo||{}),
     createdAt:IT?IT.createdAt||Date.now():Date.now()};
   if(VIS.on){
     visKeep();const none=VIS.list.findIndex(v=>!v.date);
-    if(none>=0){visGo(none);toast('第 '+(none+1)+' 次还没选日期');return;}
+    if(none>=0){visGo(none);need($('.pk[data-for=it-date]')||$('#it-date'),'第 '+(none+1)+' 次还没选日期');return;}
     const list=[...VIS.list].sort((x,y)=>x.date.localeCompare(y.date));
-    if(list.length>1||list[0].note){for(const k of ['place','placeId','lat','lng','dates']) delete data[k];Object.assign(data,dateFields(list.map(v=>v.date)),{place:'',visits:list});}
+    VIS.moves=IT?list.filter(v=>v._k!=null).map(v=>[v._k,v]):[];
+    const clean=list.map(({_k,...v})=>v);
+    if(list.length>1||list[0].note){for(const k of ['place','placeId','lat','lng','dates']) delete data[k];Object.assign(data,dateFields(clean.map(v=>v.date)),{place:'',visits:clean});}
   }
-  if(CAL.many&&!CAL.days.size){toast('在日历上点一下日期');return;}
+  if(CAL.many&&!CAL.days.size){need($('#it-cal'),'在日历上点一下日期');return;}
   if(IT&&IT.sample) data.sample=true;
   if(IT&&IT.picks) data.picks=IT.picks;
   const food=photoFirst(category),files=food?FP.list.filter(x=>x.file).map(x=>x.file):[],ids=food?FP.list.filter(x=>x.id).map(x=>x.id):[];
-  if(food&&!IT&&!files.length&&!ids.length){toast('先加一张照片');return;}
+  if(food&&!IT&&!files.length&&!ids.length){need($('#it-photos'),isFood(category)?'吃的东西要先加一张照片':'先加一张照片');return;}
   if(files.length&&(S.uploading||!S.assets)){toast(S.uploading?'上一批照片还在传，等一下再保存':'现在还不能上传照片');return;}
   if(FP.busy) return;FP.busy=true;
   const parent=await pickedParent(category);if(parent===null){FP.busy=false;return;}
@@ -1831,6 +1858,12 @@ $('#it-save').onclick=async()=>{
   if(ok){
     S.items=itemById(id)?S.items.map(x=>x.id===id?{id,...data}:x):[...S.items,{id,...data}];
     if(ids.length) await patchPhotos(S.photos.filter(p=>ids.includes(p.id)),p=>withOwn(p,{itemIds:[...new Set([...(p.itemIds||[]),id])],...tagFill(id,p)}),'');
+    if(IT&&visitsOf(IT).length&&VIS.moves&&VIS.moves.length){ /* a time that got another date or place: its photos go with it */
+      const old=visitsOf(IT),{each}=visitPhotos(IT),go=[];
+      for(const [k,v] of VIS.moves){const o=old[k];if(!o||!each[k]) continue;if(o.date!==v.date||(o.place||'')!==(v.place||'')) each[k].forEach(p=>go.push([p,{date:v.date,...(v.place?{place:v.place,placeId:v.placeId||null}:{})}]));}
+      VIS.moves=null;
+      if(go.length&&await patchPhotos(go.map(([p])=>p),p=>withOwn(p,go.find(([q])=>q===p)[1]),'')) toast('已保存，'+go.length+' 张照片跟着挪到了新的日期');
+    }
     const was=IT&&!IT.dates&&!visitsOf(IT).length&&IT.date,moved=was&&!data.dates&&!data.visits&&data.date!==was?photosOf(id).filter(p=>p.date===was&&!ids.includes(p.id)):[];
     if(moved.length&&await patchPhotos(moved,()=>({date:data.date}),'')) toast('已保存，'+moved.length+' 张照片的日期也改成了 '+fmtDay(data.date));
     if(files.length) runUpload(files,id);
@@ -1919,7 +1952,7 @@ function openNote(){
 }
 $('#n-cancel').onclick=()=>$('#noteDlg').close();
 $('#n-save').onclick=async()=>{
-  const text=$('#n-text').value.trim();if(!text){toast('写点什么吧');return;}
+  const text=$('#n-text').value.trim();if(!text){need($('#n-text'),'先写点什么');return;}
   const by=$('#n-by').value.trim();Pref.set('author',by);
   const color=(document.querySelector('input[name=ncolor]:checked')||{}).value||'#ffe27a';
   const seal=$('#n-seal').value;
@@ -2215,7 +2248,7 @@ function openQuiz(q){
 }
 $('#q-cancel').onclick=()=>$('#quizDlg').close();
 $('#q-save').onclick=async()=>{
-  const text=$('#q-text').value.trim();if(!text){toast('先写题目');return;}
+  const text=$('#q-text').value.trim();if(!text){need($('#q-text'),'先写题目');return;}
   const data={q:text,reveal:$('#q-reveal').value.trim(),onRight:$('#q-onright').value.trim(),onWrong:$('#q-onwrong').value.trim(),photoId:QEphoto||null,setId:QE?QE.setId||Q.open:Q.open,createdAt:QE?QE.createdAt||Date.now():Date.now()};
   if(QE&&QE.sample) data.sample=true;
   const hintTxt=$('#q-hint').value.trim();if(hintTxt) data.hint=hintTxt;

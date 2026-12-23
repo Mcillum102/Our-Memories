@@ -1137,3 +1137,19 @@ html{scrollbar-gutter:stable}
 .mem-photos .mem-kid-mv:active{transform:scale(.92)}
 #mo-photos-wrap{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink);cursor:pointer}
 #mo-photos-wrap[hidden],#mo-date-wrap[hidden],#mo-parent-wrap[hidden]{display:none}
+
+/* messages stay above open windows (they are lifted into the top layer) */
+.toast{top:auto;right:auto;margin:0;border:0;width:auto;height:auto;overflow:visible;max-width:min(92vw,560px);text-align:center;white-space:normal;z-index:300}
+.toast[popover]{inset:auto;left:50%;bottom:calc(92px + env(safe-area-inset-bottom))}
+dialog .toast{position:fixed}
+/* the field that is missing glows for a moment */
+.need{outline:2.5px solid var(--bad,#e08a8a)!important;outline-offset:3px;border-radius:10px;animation:need .45s ease}
+@keyframes need{0%,100%{transform:none}20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
+@media (prefers-reduced-motion:reduce){.need{animation:none}}
+.btn.soft{opacity:.55}
+/* moving photos between times */
+.mem-photos .mem-visit .mem-moveto{margin-left:auto;aspect-ratio:auto;width:auto;height:auto;padding:5px 14px;border-radius:999px;background:var(--accent);color:var(--accent-ink,#fff);font-size:13px;font-weight:600;border:0;overflow:visible}
+.mem-photos .mem-visit .mem-moveto:disabled{opacity:.35;background:var(--line);color:var(--ink)}
+.mem-photos .mem-mv-tip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:13.5px}
+.mem-photos .mem-mv-tip .btn{aspect-ratio:auto;width:auto;height:auto;overflow:visible;margin-left:auto}
+.mem-photos .mem-mv-tip .btn.primary{background:var(--accent)}
