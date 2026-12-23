@@ -285,7 +285,7 @@ function dragify(el,onTap){
 function photoTag(p){
   const tags=tagsOf(p);if(!tags.length) return null;
   const first=S.view==='album'&&tags.includes(S.albumItem)?S.albumItem:tags[0];
-  return h('span',{class:'ptag',role:'link',title:'回到回顾',onpointerdown:e=>e.stopPropagation(),
+  return h('span',{class:'ptag',role:'link','aria-label':'回到回顾',onpointerdown:e=>e.stopPropagation(),
     onclick:e=>{e.stopPropagation();goMemory(first);}},'# '+itemById(first).title+(tags.length>1?' +'+(tags.length-1):'')+' ›');
 }
 const zoomLB=(el,id,list)=>grow($('img',el),()=>openLB(id,list),()=>$('#lb-img'));
@@ -952,7 +952,7 @@ const LBP=tagPicker($('#lb-pick'),{dates:()=>[LB.photo&&LB.photo.date],mine:()=>
 function drawLbTags(p){
   const mine=tagsOf(p);
   $('#lb-tags').replaceChildren(...(mine.length?mine.map(id=>h('span',{class:'ltag',style:'--sc:'+catColor(itemById(id).category)},
-    h('button',{type:'button',title:'回到回顾',onclick:()=>goMemory(id)},'# '+itemById(id).title+' ›'),
+    h('button',{type:'button','aria-label':'回到回顾',onclick:()=>goMemory(id)},'# '+itemById(id).title+' ›'),
     h('button',{type:'button','aria-label':'去掉这个标签',onclick:()=>setTags(p,mine.filter(x=>x!==id))},'×'))):[h('span',{class:'muted'},'还没有标签')]));
   LB.photo=p;LBP.draw();
 }

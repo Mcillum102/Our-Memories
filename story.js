@@ -276,7 +276,7 @@ window.Story=function(A){
     if(!items.length&&!photos.length){toast((month==null?year+' 年':(month+1)+' 月')+'还没有内容，先去加几条回忆吧');return;}
     Object.assign(ST,{open:true,scope:month==null?String(year):year+'-'+String(month+1).padStart(2,'0'),year,items,i:0,draft:{},all:false,peek:null});
     ST.pages=build(year,month,items,photos);
-    $('#story-bars').replaceChildren(...ST.pages.map((p,k)=>h('button',{type:'button','aria-label':'第 '+(k+1)+' 页：'+p.name,title:p.name,onclick:()=>go(k)},h('i'))));
+    $('#story-bars').replaceChildren(...ST.pages.map((p,k)=>h('button',{type:'button','aria-label':'第 '+(k+1)+' 页：'+p.name,'data-name':p.name,onclick:()=>go(k)},h('i'))));
     const r=from&&from.getBoundingClientRect?from.getBoundingClientRect():null;
     root.style.setProperty('--ox',(r?r.left+r.width/2:innerWidth/2)+'px');root.style.setProperty('--oy',(r?r.top+r.height/2:innerHeight/2)+'px');
     ST.back=document.activeElement;root.hidden=false;document.body.style.overflow='hidden';

@@ -39,7 +39,7 @@
     el.className = 'authwall';
     el.hidden = true;
     el.innerHTML =
-      '<form class="authbox" autocomplete="on">' +
+      '<form class="authbox" autocomplete="on" novalidate>' +
       '<img class="authlogo" src="icons/logo.svg?v=2" alt="" width="76" height="76">' +
       '<h2 id="auth-title">我们的回忆</h2>' +
       '<p id="auth-msg" class="authmsg">登录后才能看到内容</p>' +
@@ -67,6 +67,15 @@
       setTimeout(() => $w('auth-email').focus(), 50);
       form.onsubmit = async (ev) => {
         ev.preventDefault();
+        /* our own words instead of the browser's bubble */
+        const mail = $w('auth-email').value.trim();
+        const miss = !mail ? ['auth-email', '先填邮箱'] : !/^\S+@\S+\.\S+$/.test(mail) ? ['auth-email', '邮箱好像没写完整'] : !$w('auth-pass').value ? ['auth-pass', '先填密码'] : null;
+        if (miss) {
+          $w('auth-msg').textContent = miss[1];
+          $w('auth-msg').classList.add('bad');
+          $w(miss[0]).focus();
+          return;
+        }
         const btn = $w('auth-go');
         btn.disabled = true;
         btn.textContent = '登录中…';

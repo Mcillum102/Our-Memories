@@ -202,9 +202,9 @@
     <div class="muted" style="font-size:12px;margin-top:6px">忽略大小写、空格和标点；她写的内容里包含任何一种写法就算对。</div>
   </div>
   <div id="q-num" class="row2" hidden style="grid-template-columns:1fr 1fr 1fr">
-    <label>最小值<input id="q-min" type="number" value="0"></label>
-    <label>最大值<input id="q-max" type="number" value="10"></label>
-    <label>答案<input id="q-ans" type="number" value="5"></label>
+    <label>最小值<input id="q-min" type="number" inputmode="numeric" value="0"></label>
+    <label>最大值<input id="q-max" type="number" inputmode="numeric" value="10"></label>
+    <label>答案<input id="q-ans" type="number" inputmode="numeric" value="5"></label>
   </div>
   <label>提示（可不写；答题时点开才显示，用了提示得分减半）<input id="q-hint" maxlength="80" placeholder="例如：似乎是个春节礼物？"></label>
   <div class="row2">
@@ -226,7 +226,7 @@
   <label>内容<textarea id="n-text" rows="4" maxlength="200" placeholder="想说的话、一句玩笑、一个小约定…"></textarea></label>
   <div class="row2">
     <label>署名<input id="n-by" maxlength="12" placeholder="谁写的"></label>
-    <label>封存到（可选，做成时间胶囊）<input id="n-seal" type="date"></label>
+    <label>封存到（可选，做成时间胶囊）<input id="n-seal" type="date" data-clear="不封存"></label>
   </div>
   <div class="swatches" id="n-colors">
     <label><input type="radio" name="ncolor" value="#ffe27a" checked><span style="--c:#ffe27a"></span></label>
@@ -284,7 +284,7 @@
 <dialog id="bulkDateDlg"><div class="dlg">
   <h3 id="bd-h">改拍摄时间</h3>
   <label>日期<input id="bd-date" type="date"></label>
-  <label>时间（可不填，不填就保留每张原来的时间）<input id="bd-time" type="time"></label>
+  <label>时间（可不填，不填就保留每张原来的时间）<input id="bd-time" type="time" data-clear="保留原来的"></label>
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="bd-cancel" type="button">取消</button><button class="btn primary" id="bd-save" type="button">全部改成这个</button></div>
 </div></dialog>
 
@@ -308,7 +308,7 @@
   <h3>网站设置</h3>
   <label>标题<input id="site-title" maxlength="24"></label>
   <label>副标题<textarea id="site-sub" rows="2" maxlength="120"></textarea></label>
-  <label>我们的故事从哪天开始（可选，首页会显示天数）<input id="site-since" type="date"></label>
+  <label>我们的故事从哪天开始（可选，首页会显示天数）<input id="site-since" type="date" data-clear="不显示天数"></label>
   <label>备注框上的称呼（第一个）<input id="site-namea" maxlength="12" placeholder="他"></label>
   <label>备注框上的称呼（第二个）<input id="site-nameb" maxlength="12" placeholder="她"></label>
   <label>Google API key（地图、搜 YouTube 歌曲要用）<input id="site-gmaps" type="password" autocomplete="off" spellcheck="false"></label>
@@ -361,6 +361,7 @@
 <script src="config.js"></script>
 <script src="supabase-shim.js"></script>
 <script src="texts.js"></script>
+<script src="controls.js"></script>
 <script src="media.js"></script>
 <script src="story.js"></script>
 <script src="app.js"></script>
