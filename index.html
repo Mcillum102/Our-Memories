@@ -242,6 +242,16 @@
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="n-cancel">取消</button><button class="btn primary" id="n-save">贴上去</button></div>
 </div></dialog>
 
+<dialog id="moDlg"><div class="dlg">
+  <h3 id="mo-h">移动 / 改日期</h3>
+  <label id="mo-date-wrap">日期<input id="mo-date" type="date"></label>
+  <p id="mo-days" class="muted" style="margin:0;font-size:13px" hidden>这条有好几天，日期请在「编辑」里改；这里可以换分类和合集。</p>
+  <label class="tp-row" id="mo-photos-wrap" style="margin-top:0"><input type="checkbox" id="mo-photos" checked> <span id="mo-photos-t">照片也一起改到这一天</span></label>
+  <label id="mo-cat-wrap">分类<select id="mo-cat"></select></label>
+  <label id="mo-parent-wrap">放进合集<select id="mo-parent"></select></label>
+  <div class="dlg-actions"><span class="grow"></span><button class="btn" id="mo-cancel" type="button">取消</button><button class="btn primary" id="mo-save" type="button">好了</button></div>
+</div></dialog>
+
 <dialog id="memDlg"><div class="dlg mem">
   <h3 id="mem-title"></h3>
   <div id="mem-info"></div>
@@ -260,6 +270,7 @@
   <div id="mem-where"></div>
   <div class="dlg-actions">
     <button class="btn small" id="mem-edit" type="button">编辑</button>
+    <button class="btn small" id="mem-move" type="button">移动 / 改日期</button>
     <span class="grow"></span>
     <button class="btn" id="mem-close" type="button">关闭</button>
     <button class="btn primary" id="mem-add" type="button">添加图片</button>

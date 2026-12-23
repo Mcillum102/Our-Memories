@@ -1098,7 +1098,7 @@ function lbKeep(){ /* moving on to another photo saves what was typed on this on
 function lbStep(d){if(LB.list.length<2)return;lbKeep();LB.i=(LB.i+d+LB.list.length)%LB.list.length;LBP.reset();fillLB();}
 $('#lb-prev').onclick=()=>lbStep(-1);$('#lb-next').onclick=()=>lbStep(1);
 $('#lb-close').onclick=()=>$('#lb').close();
-$('#lb').addEventListener('close',()=>bkClosed('lb'));
+$('#lb').addEventListener('close',()=>{lbKeep();bkClosed('lb');}); /* a date or caption changed and then 关闭 (or back) is kept, not lost */
 $('#lb-save').onclick=async()=>{
   const p=LB.list[LB.i];if(!p)return;
   const data=lbData(p);
@@ -1373,10 +1373,11 @@ function drawMem(){
       ...(pick?[]:[h('button',{type:'button',class:'fp-add mem-addto','aria-label':'给第 '+(k+1)+' 次加照片',onclick:()=>{MEM.to=k;$('#mem-file').click();}},'＋ 加照片')])));
     if(vis.length&&rest.length) parts.push(h('div',{class:'mem-visit'},h('b',{},'其他日期')));
     $('#mem-add').hidden=vis.length>0||grp; /* each time has its own button, and so has a 合集 */
+    $('#mem-move').hidden=grp||!!kindOf(it.category);
     if(grp&&!pick){ /* what is inside first, then photos put straight into the 合集 */
       const loose=ps.filter(p=>(p.itemIds||[]).includes(it.id)&&!kids.some(k=>p.itemIds.includes(k.id)));
       $('#mem-photos').replaceChildren(h('div',{class:'mem-kids'},kids.map(k=>{const kp=photosOf(k.id),c=front(k,kp)[0];
-          return h('button',{type:'button',class:'mem-kid',onclick:()=>openMemory(k.id)},c?h('img',{src:thumbUrl(c.assetId),alt:'',loading:'lazy'}):h('i',{},'还没有照片'),h('b',{},k.title||'（未命名）'),h('small',{},[fmtDays(k),kp.length?kp.length+' 张':''].filter(Boolean).join(' · ')));}),
+          return h('div',{class:'mem-kid-w'},h('button',{type:'button',class:'mem-kid-mv','aria-label':'移动或改日期：'+(k.title||''),title:'移动 / 改日期',onclick:e=>{e.stopPropagation();openMove(k.id);}},'⇄'),h('button',{type:'button',class:'mem-kid',onclick:()=>openMemory(k.id)},c?h('img',{src:thumbUrl(c.assetId),alt:'',loading:'lazy'}):h('i',{},'还没有照片'),h('b',{},k.title||'（未命名）'),h('small',{},[fmtDays(k),kp.length?kp.length+' 张':''].filter(Boolean).join(' · '))));}),
           h('button',{type:'button',class:'mem-kid add',id:'mem-kid-add',onclick:()=>openItem(null,it.category,it.id)},h('i',{},'＋'),h('b',{},isFood(it.category)?'加一样吃的':'加一条'))),
         h('button',{type:'button',class:'edit-link mem-have',onclick:()=>openItem(it)},'把已经记过的放进来'),
         ...(loose.length?[h('div',{class:'mem-visit'},h('b',{},'没有细分的照片')),...loose.map(thumb)]:[]));
@@ -1428,6 +1429,48 @@ async function savePicks(){
 $('#mem-close').onclick=()=>$('#memDlg').close();
 $('#memDlg').addEventListener('close',()=>bkClosed('memDlg'));
 $('#mem-edit').onclick=()=>{const it=itemById(MEM.id);if(it) openItem(it);};
+$('#mem-move').onclick=()=>openMove(MEM.id);
+/* 移动 / 改日期: put an entry on another day, in another 合集 or section, in one small window; its photos come along */
+const MO={id:null};
+function openMove(id){
+  const it=itemById(id);if(!it||isGroup(it)||kindOf(it.category)) return;MO.id=id;
+  const multi=!!(it.dates&&it.dates.length>1)||visitsOf(it).length>0,ps=photosOf(id);
+  $('#mo-h').textContent='移动「'+(it.title||'（未命名）')+'」';
+  $('#mo-date').value=it.date||'';$('#mo-date-wrap').hidden=multi;$('#mo-days').hidden=!multi;
+  $('#mo-photos').checked=true;$('#mo-photos-wrap').hidden=multi||!ps.length;
+  $('#mo-photos-t').textContent=ps.length>1?'这 '+ps.length+' 张照片也一起改到这一天':'照片也一起改到这一天';
+  $('#mo-cat').replaceChildren(...cats().filter(c=>!kindOf(c)).map(c=>h('option',{value:c},c)));$('#mo-cat').value=it.category;
+  moParents(parentOf(it)?it.parent:'');
+  $('#moDlg').showModal();
+}
+function moParents(want){
+  const gs=groupsIn($('#mo-cat').value);
+  $('#mo-parent').replaceChildren(h('option',{value:''},'不放进合集'),...gs.map(g=>h('option',{value:g.id},g.title)));
+  $('#mo-parent').value=gs.some(g=>g.id===want)?want:'';$('#mo-parent-wrap').hidden=!gs.length;
+}
+$('#mo-cat').addEventListener('change',()=>moParents(''));
+$('#mo-cancel').onclick=()=>$('#moDlg').close();
+$('#mo-save').onclick=async()=>{
+  const it=itemById(MO.id);if(!it||MO.busy) return;
+  const day=$('#mo-date-wrap').hidden?'':$('#mo-date').value,cat=$('#mo-cat').value,parent=$('#mo-parent').value||'';
+  const patch={};
+  if(cat!==it.category) patch.category=cat;
+  if(parent!==((parentOf(it)||{}).id||'')) patch.parent=parent;
+  if(day&&day!==it.date) patch.date=day;
+  const fix=day&&$('#mo-photos').checked?photosOf(MO.id).filter(p=>p.date!==day):[];
+  if(!Object.keys(patch).length&&!fix.length){$('#moDlg').close();return;}
+  MO.busy=true;
+  try{
+    if(Object.keys(patch).length&&!await run(()=>S.db.doc('items/'+MO.id).update(patch),'')) return;
+    Object.assign(it,patch);
+    if(fix.length) await patchPhotos(fix,p=>withOwn(p,{date:day}),'');
+    $('#moDlg').close();Snd.play('pop');
+    const g=patch.parent?itemById(patch.parent):null;
+    toast(['已'+(patch.category||'parent' in patch?'移到'+(g?'「'+g.title+'」':'「'+(patch.category||it.category)+'」'):'改好'),patch.date?fmtDay(patch.date):'',fix.length?fix.length+' 张照片也改到了这一天':''].filter(Boolean).join('，'));
+    if(!inYear(it,S.recapYear)) S.recapYear=yearOf(it);
+    rerender();
+  }finally{MO.busy=false;}
+};
 $('#mem-add').onclick=()=>{const id=MEM.id;$('#memDlg').close();location.hash='#album/'+id;};
 $('#memDlg').addEventListener('click',e=>{if(e.target===$('#memDlg')) $('#memDlg').close();});
 for(const id of ['#lb','#itemDlg']) $(id).addEventListener('close',()=>{if($('#memDlg').open) drawMem();});
