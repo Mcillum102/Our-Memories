@@ -1277,13 +1277,25 @@ function itemCard(it){
 }
 
 /* activity detail popup */
-const MEM={id:null,sig:'',psig:'',pending:null,pick:null,mv:null,v:0,addK:null}; /* pick: photo ids while choosing the five; mv: photo ids being moved between visits */
+const MEM={id:null,sig:'',psig:'',pending:null,pick:null,mv:null,v:0,addK:null,back:[]}; /* back: the entries this window came through (a 合集 before one of its entries) */ /* pick: photo ids while choosing the five; mv: photo ids being moved between visits */
 function openMemory(id){
   const x=itemById(id);
   if(x&&kindOf(x.category)){media().open(id);return;}
-  MEM.id=id;MEM.sig=MEM.psig='';MEM.pick=null;MEM.mv=null;MEM.v=0;MEM.addK=null;dayForm(false);drawMem();$('#memDlg .dlg').scrollTop=0;
-  if(itemById(id)&&!$('#memDlg').open){$('#memDlg').showModal();bkOpen('memDlg',()=>$('#memDlg').close());}
+  MEM.back=[];memShow(id);
+  if(itemById(id)&&!$('#memDlg').open){$('#memDlg').showModal();bkOpen('memDlg',memStep);}
 }
+function memShow(id){MEM.id=id;MEM.sig=MEM.psig='';MEM.pick=null;MEM.mv=null;MEM.v=0;MEM.addK=null;dayForm(false);drawMem();$('#memDlg .dlg').scrollTop=0;}
+/* inside the window: a 合集 opens one of its entries and 返回 goes back to the 合集; × closes the whole window */
+function memGo(id){
+  if(MEM.back[MEM.back.length-1]===id) MEM.back.pop();else if(MEM.id&&MEM.id!==id) MEM.back.push(MEM.id);
+  memShow(id);
+}
+function memBack(){
+  while(MEM.back.length){const id=MEM.back.pop();if(itemById(id)){memShow(id);return;}}
+  $('#memDlg').close();
+}
+/* the back gesture and Esc take one step too, and the window stays on the history until its last step */
+function memStep(){if(MEM.back.length){memBack();try{history.pushState({bk:'memDlg'},'');}catch(e){}}else $('#memDlg').close();}
 /* from a photo tag or the album: go to 回顾 and show that activity */
 function goMemory(id){
   const it=itemById(id);if(!it) return;
@@ -1309,14 +1321,16 @@ $('#mem-file').onchange=()=>{
 };
 function drawMem(){
   const it=itemById(MEM.id);
-  if(!it){if($('#memDlg').open) $('#memDlg').close();return;}
+  if(!it){if(MEM.back.length) memBack();else if($('#memDlg').open) $('#memDlg').close();return;}
   const grp=isGroup(it),up=parentOf(it),kids=grp?kidsOf(it.id):[];
-  const sig=JSON.stringify([up&&up.title,grp&&daysOf(it),kids.length,placeNames(it),it.title,it.category,it.date,it.dates,it.visits,MEM.v,it.note,it.note2,whoName(0),whoName(1),it.place,it.lat,it.lng,it.placeId,gmKey()]);
+  const prev=itemById(MEM.back[MEM.back.length-1]),backUp=!!(prev&&up&&prev.id===up.id); /* came from its 合集: the button below goes back there */
+  $('#mem-close').textContent=prev?'‹ 返回'+(isGroup(prev)?'合集':''):'关闭';
+  const sig=JSON.stringify([backUp,up&&up.title,grp&&daysOf(it),kids.length,placeNames(it),it.title,it.category,it.date,it.dates,it.visits,MEM.v,it.note,it.note2,whoName(0),whoName(1),it.place,it.lat,it.lng,it.placeId,gmKey()]);
   if(sig!==MEM.sig){ /* rebuilt only on change, so the map does not reload */
     MEM.sig=sig;
     $('#mem-title').textContent=it.title||'（未命名）';
     $('#mem-info').replaceChildren(...[
-      up?h('button',{type:'button',class:'mem-up',onclick:()=>openMemory(up.id)},'‹ 合集：'+up.title):null,
+      up&&!backUp?h('button',{type:'button',class:'mem-up',onclick:()=>memGo(up.id)},'‹ 合集：'+up.title):null,
       h('div',{class:'tagmeta'},h('span',{},it.category+(grp?' · 合集 · '+kids.length+' 条':'')),it.date&&(!grp||kids.length)?h('span',{},fmtDays(it,true)):null),
       ...noteRows(it,'mem-note')].filter(Boolean));
     /* location sits below the photos */
@@ -1352,16 +1366,16 @@ function drawMem(){
       ...each[k].map(thumb),
       ...(pick||mv?[]:addTiles(it,k))));
     if(vis.length&&rest.length) parts.push(h('div',{class:'mem-visit'},h('b',{},'其他日期')));
-    $('#mem-add').hidden=vis.length>0||grp; /* each time has its own button, and so has a 合集 */
     $('#mem-move').hidden=grp||!!kindOf(it.category);
     if(grp&&!pick){ /* what is inside first, then photos put straight into the 合集 */
       const loose=ps.filter(p=>(p.itemIds||[]).includes(it.id)&&!kids.some(k=>p.itemIds.includes(k.id)));
       $('#mem-photos').replaceChildren(h('div',{class:'mem-kids'},kids.map(k=>{const kp=photosOf(k.id),c=front(k,kp)[0];
-          return h('div',{class:'mem-kid-w'},h('button',{type:'button',class:'mem-kid-mv','aria-label':'移动或改日期：'+(k.title||''),title:'移动 / 改日期',onclick:e=>{e.stopPropagation();openMove(k.id);}},'⇄'),h('button',{type:'button',class:'mem-kid',onclick:()=>openMemory(k.id)},c?h('img',{src:thumbUrl(c.assetId),alt:'',loading:'lazy'}):h('i',{},'还没有照片'),h('b',{},k.title||'（未命名）'),h('small',{},[fmtDays(k),kp.length?kp.length+' 张':''].filter(Boolean).join(' · '))));}),
+          return h('div',{class:'mem-kid-w'},h('button',{type:'button',class:'mem-kid-mv','aria-label':'移动或改日期：'+(k.title||''),title:'移动 / 改日期',onclick:e=>{e.stopPropagation();openMove(k.id);}},'⇄'),h('button',{type:'button',class:'mem-kid',onclick:()=>memGo(k.id)},c?h('img',{src:thumbUrl(c.assetId),alt:'',loading:'lazy'}):h('i',{},'还没有照片'),h('b',{},k.title||'（未命名）'),h('small',{},[fmtDays(k),kp.length?kp.length+' 张':''].filter(Boolean).join(' · '))));}),
           h('button',{type:'button',class:'mem-kid add',id:'mem-kid-add',onclick:()=>openItem(null,it.category,it.id)},h('i',{},'＋'),h('b',{},isFood(it.category)?'加一样吃的':'加一条'))),
         h('button',{type:'button',class:'edit-link mem-have',onclick:()=>openItem(it)},'把已经记过的放进来'),
         ...(loose.length?[h('div',{class:'mem-visit'},h('b',{},'没有细分的照片')),...loose.map(thumb)]:[]));
-    }else $('#mem-photos').replaceChildren(...parts,...(vis.length||ps.length?rest.map(thumb):[h('div',{class:'muted mem-none'},'还没有照片。')]));
+    }else $('#mem-photos').replaceChildren(...parts,...(vis.length||ps.length?rest.map(thumb):[h('div',{class:'muted mem-none'},'还没有照片。')]),
+      ...(vis.length||pick||mv?[]:addTiles(it,'all'))); /* without separate times: one tile for the whole entry, right here (it used to jump to the album and close the window) */
     const redo=v=>()=>{MEM.pick=v;drawMem();};
     if(mv){$('#mem-pick').replaceChildren();return;}
     $('#mem-pick').replaceChildren(...(ps.length<=PICKS?[]:pick?[h('span',{class:'muted'},'选 '+PICKS+' 张放进照片精选，第 1 张在最上面（'+pick.length+' / '+PICKS+'）'),
@@ -1370,12 +1384,13 @@ function drawMem(){
   }
 }
 /* one 「＋ 加照片」 for each time; it opens into 上传新照片 / 从相册里挑 (there used to be a link and a button for every time) */
-function addTiles(it,k){
-  const up=()=>{MEM.to=k;MEM.addK=null;$('#mem-file').click();},keep=fn=>()=>{const top=$('#memDlg .dlg').scrollTop;fn();$('#memDlg .dlg').scrollTop=top;};
-  if(MEM.addK!==k) return [h('button',{type:'button',class:'fp-add mem-addto','aria-label':'给第 '+(k+1)+' 次加照片',onclick:S.photos.length?keep(()=>{MEM.addK=k;drawMem();}):up},'＋ 加照片')];
-  return [h('div',{class:'mem-add-pick',role:'group','aria-label':'给第 '+(k+1)+' 次加照片'},
+function addTiles(it,k){ /* k: which time, or 'all' for an entry without separate times */
+  const one=k==='all'?undefined:k,label=k==='all'?'加照片':'给第 '+(k+1)+' 次加照片';
+  const up=()=>{MEM.to=one;MEM.addK=null;$('#mem-file').click();},keep=fn=>()=>{const top=$('#memDlg .dlg').scrollTop;fn();$('#memDlg .dlg').scrollTop=top;};
+  if(MEM.addK!==k) return [h('button',{type:'button',class:'fp-add mem-addto','aria-label':label,onclick:S.photos.length?keep(()=>{MEM.addK=k;drawMem();}):up},'＋ 加照片')];
+  return [h('div',{class:'mem-add-pick',role:'group','aria-label':label},
     h('button',{type:'button',onclick:up},'上传新照片'),
-    h('button',{type:'button',onclick:()=>{MEM.addK=null;openTagPick(it,k);}},'从相册里挑'),
+    h('button',{type:'button',onclick:()=>{MEM.addK=null;openTagPick(it,one);}},'从相册里挑'),
     h('button',{type:'button',class:'x','aria-label':'收起',onclick:keep(()=>{MEM.addK=null;drawMem();})},'×'))];
 }
 /* photos chosen in the detail window go to another time (第几次): its date and place */
@@ -1421,8 +1436,10 @@ async function savePicks(){
   if(!await run(()=>S.db.doc('items/'+id).update({picks}),picks.length?'精选照片已保存':'已恢复自动挑选')) return;
   S.items=S.items.map(x=>x.id===id?{...x,picks}:x);MEM.pick=null;drawMem();if(S.view==='recap') renderRecap(false);
 }
-$('#mem-close').onclick=()=>$('#memDlg').close();
-$('#memDlg').addEventListener('close',()=>bkClosed('memDlg'));
+$('#mem-close').onclick=()=>{if(MEM.back.length) memBack();else $('#memDlg').close();};
+$('#mem-x').onclick=()=>$('#memDlg').close();
+$('#memDlg').addEventListener('cancel',e=>{if(MEM.back.length){e.preventDefault();memBack();}}); /* Esc: one step back */
+$('#memDlg').addEventListener('close',()=>{MEM.back=[];bkClosed('memDlg');});
 $('#mem-edit').onclick=()=>{const it=itemById(MEM.id);if(it) openItem(it);};
 $('#mem-move').onclick=()=>openMove(MEM.id);
 /* 移动 / 改日期: put an entry on another day, in another 合集 or section, in one small window; its photos come along */
@@ -1466,7 +1483,6 @@ $('#mo-save').onclick=async()=>{
     rerender();
   }finally{MO.busy=false;}
 };
-$('#mem-add').onclick=()=>{const id=MEM.id;$('#memDlg').close();location.hash='#album/'+id;};
 $('#memDlg').addEventListener('click',e=>{if(e.target===$('#memDlg')) $('#memDlg').close();});
 for(const id of ['#lb','#itemDlg']) $(id).addEventListener('close',()=>{if($('#memDlg').open) drawMem();});
 

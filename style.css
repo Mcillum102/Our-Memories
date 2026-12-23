@@ -304,6 +304,9 @@ body:has(#selbar) .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
 .ltag button{border:0;background:transparent;color:var(--ink);cursor:pointer;padding:4px 10px;font-size:13px}
 .ltag button+button{padding:4px 9px;color:var(--muted)}
 .dlg.mem{max-height:90vh;overflow:auto;grid-template-columns:minmax(0,1fr)}
+.mem-x{position:absolute;top:12px;right:12px;z-index:2;width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:20px;line-height:1;cursor:pointer;display:grid;place-items:center;padding:0}
+.mem-x:hover{color:var(--ink);border-color:var(--ink)}
+#mem-title{padding-right:40px}
 .mem .tagmeta{margin-top:0}
 .mem-note{margin:8px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .mem .mapframe{height:180px}
