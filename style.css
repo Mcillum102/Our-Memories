@@ -1079,3 +1079,4 @@ textarea::-webkit-resizer{background:none}
 /* scroll bars */
 *{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 32%,transparent) transparent}
 @supports not (scrollbar-width:thin){::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:8px;background:color-mix(in srgb,var(--ink) 32%,transparent) content-box}}
+html{scrollbar-color:color-mix(in srgb,var(--ink) 32%,var(--bg)) var(--bg)}
