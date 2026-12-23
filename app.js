@@ -725,6 +725,7 @@ function mapFrame(it){
 const TP={id:null,sel:new Set()};
 function openTagPick(it,visit){ /* visit: only the photos of that one time */
   const one=visit!=null;TP.visit=visit;
+  const home=placeHome(it,visit);$('#tg-place-row').hidden=!home||!!home.place;$('#tg-place').value='';geoShow('tg',null);
   TP.id=it.id;TP.was=new Set((one?visitPhotos(it).each[visit]:photosOf(it.id)).map(p=>p.id));TP.sel=new Set(TP.was);
   $('#tag-h').textContent='哪些照片属于「'+it.title+'」'+(one?'第 '+(visit+1)+' 次（'+fmtDay(it.visits[visit].date)+'）':'')+'？';
   const count=()=>{$('#tag-save').textContent='保存（'+TP.sel.size+' 张）';};
@@ -738,7 +739,8 @@ function openTagPick(it,visit){ /* visit: only the photos of that one time */
 }
 $('#tag-cancel').onclick=()=>$('#tagDlg').close();
 $('#tag-save').onclick=async()=>{
-  const id=TP.id;
+  const id=TP.id,place=!$('#tg-place-row').hidden&&$('#tg-place').value.trim();
+  if(place&&!await run(()=>givePlace(id,TP.visit,{place,placeId:TGgeo&&TGgeo.placeId||null}))) return; /* first, so the chosen photos take it too */
   const changed=S.photos.filter(p=>TP.was.has(p.id)!==TP.sel.has(p.id));
   const ok=await run(async()=>{
     for(const p of changed){
@@ -828,18 +830,34 @@ function uploadFiles(files,tagId,cat){
   if(!files.length||!S.assets||!S.db) return;
   if(S.uploading){toast('上一批还在传，等一下');return;}
   const id=tagId!==undefined?tagId:S.albumItem,it=id?itemById(id):null;
-  if(it&&files.length===1&&!visitsOf(it).length&&!isGroup(it)) runUpload(files,id);else openUpload(files,id,cat); /* one photo with nowhere to go also gets asked for a tag */
+  if(it&&files.length===1&&!visitsOf(it).length&&!isGroup(it)&&it.place) runUpload(files,id);else openUpload(files,id,cat); /* one photo with nowhere to go also gets asked for a tag, one for an entry without a place gets asked for that */
 }
 const UL={files:[],urls:[],dates:[],tag:null,visit:undefined,name:'',cat:null,busy:false};
 const ULP=tagPicker($('#ul-pick'),{dates:()=>UL.dates,
   pick:(id,k)=>{UL.tag=id;UL.visit=k;UL.name='';drawUpload();},
   create:(c,t,g)=>{UL.cat=c;UL.name=t;UL.parent=g||null;UL.tag=null;drawUpload();},
   form:(c,t,g)=>{const files=UL.files;$('#ulDlg').close();openItem(null,c,g);if(t) $('#it-title').value=t;fpAdd(files);}});
-function openUpload(files,tagId,cat){
+function openUpload(files,tagId,cat,visit){
   if($('#ulDlg').open) return;
   const at=tagId?itemById(tagId):null,g=isGroup(at)?at:null,it=g?null:at; /* a 合集 opens on what is inside it */
-  Object.assign(UL,{files:[],urls:[],dates:[],bare:[],parent:null,tag:it?it.id:null,visit:undefined,name:'',cat:it?it.category:null});$('#ul-date').value='';
+  Object.assign(UL,{files:[],urls:[],dates:[],bare:[],parent:null,tag:it?it.id:null,visit:it&&visit!=null?visit:undefined,name:'',cat:it?it.category:null,placeEdited:false});$('#ul-date').value='';
   ulAdd(files);ULP.reset(at?at.category:cat,g?g.id:(parentOf(it)||{}).id);drawUpload();$('#ulDlg').showModal();
+}
+/* where the place of what the photos go into lives: one of its times, or the entry itself (none for a 合集 or when the times are mixed) */
+function placeHome(it,visit){if(!it||isGroup(it)) return null;const vis=visitsOf(it);return vis.length?(visit!=null?vis[visit]||null:null):it;}
+/* a place typed while adding photos: an entry (or a time) that has none takes it, and so do its photos without one */
+async function givePlace(id,visit,where){
+  const it=itemById(id),home=placeHome(it,visit);if(!where||!home||home.place) return;
+  const pl={place:where.place,placeId:where.placeId||null},vis=visitsOf(it);
+  const patch=vis.length?{visits:it.visits.map((v,i)=>i===visit?{...v,...pl}:v)}:{...pl,...(it.visits&&it.visits.length===1?{visits:[{...it.visits[0],...pl}]}:{})};
+  await S.db.doc('items/'+id).update(patch);Object.assign(it,patch);
+  for(const p of (vis.length?visitPhotos(it).each[visit]||[]:photosOf(id)).filter(p=>!p.place)){await S.db.doc('photos/'+p.id).update(pl);Object.assign(p,pl);}
+}
+function ulPlace(){ /* the place box: filled in from where the photos go, until it is typed in */
+  const it=UL.tag?itemById(UL.tag):null,home=placeHome(it,UL.visit);
+  if(!UL.placeEdited){$('#ul-place').value=home&&home.place||'';geoShow('ul',home&&home.place?home:null);}
+  const typed=$('#ul-place').value.trim(),title=it?'「'+it.title+'」':UL.name?'「'+UL.name+'」':'';
+  $('#ul-place-tip').textContent=!typed||!title?'':home&&home.place?(typed!==home.place?'只改这批照片的地点，'+title+'原来的地点不变。':''):home||UL.name?title+'也会记上这个地点。':'';
 }
 async function ulAdd(files){
   UL.files.push(...files);UL.urls.push(...files.map(f=>URL.createObjectURL(f)));drawUlGrid();
@@ -860,10 +878,12 @@ function drawUpload(){
   if(got) $('#ul-got').replaceChildren(h('span',{class:'ltag',style:'--sc:'+catColor(it?it.category:UL.cat)},h('span',{},(it?it.category:UL.cat)+' · '+(g?g.title+' · ':'')+(it?it.title:UL.name)+(vis.length&&UL.visit!=null?' · '+fmtDay(vis[UL.visit].date):''))),
     h('button',{type:'button',class:'edit-link',onclick:()=>{UL.tag=null;UL.visit=undefined;UL.name='';ULP.reset(it?it.category:UL.cat,isGroup(it)?it.id:g&&g.id);drawUpload();}},'换一个'),
     h('button',{type:'button',class:'edit-link',onclick:()=>{UL.tag=null;UL.visit=undefined;UL.name='';ULP.reset();drawUpload();}},'不加标签'));
+  ulPlace();
   $('#ul-note').textContent=isGroup(it)?(day?'直接放进合集。':'直接放进合集，照片保留自己的日期。'):it?(vis.length?(UL.visit==null?'照片按自己的日期归到对应的那一次。':'日期和地点会跟这一次一致。'):daysOf(it).length>1?'地点跟标签一致，日期归到标签里最接近的那天。':'日期和地点会跟标签一致。'):UL.name?(day?'这是新标签，日期就用上面选的那天。':bare?'这是新标签。':'这是新标签，日期用照片的拍摄时间。'):'不选也能直接上传，之后在相册里多选再加。';
 }
 $('#ul-cancel').onclick=()=>$('#ulDlg').close();
 $('#ul-date').addEventListener('change',drawUpload);
+$('#ul-place').addEventListener('input',()=>{UL.placeEdited=true;ulPlace();});
 $('#ulDlg').addEventListener('close',()=>{UL.urls.forEach(u=>URL.revokeObjectURL(u));UL.urls=[];$('#ul-grid').replaceChildren();});
 $('#ul-save').onclick=async()=>{
   if(UL.busy) return;
@@ -872,20 +892,23 @@ $('#ul-save').onclick=async()=>{
   UL.busy=true;
   try{
     const files=UL.files,name=UL.name,day=$('#ul-date-row').hidden?'':$('#ul-date').value;
+    const place=$('#ul-place').value.trim(),where=place?{place,placeId:ULgeo&&ULgeo.placeId||null}:null;
     let id=UL.tag,isNew=false;
     if(name){
       /* dated by the shots; each photo keeps its own date */
       const times=await Promise.all(files.map(async f=>takenAt(f,await exifTaken(f))));
-      const data={category:UL.cat,title:name,note:'',...dateFields(day?[day]:times.map(t=>t.date)),place:'',...(UL.parent?{parent:UL.parent}:{}),createdAt:Date.now()};
+      const data={category:UL.cat,title:name,note:'',...dateFields(day?[day]:times.map(t=>t.date)),place:where?where.place:'',...(where&&where.placeId?{placeId:where.placeId}:{}),...(UL.parent?{parent:UL.parent}:{}),createdAt:Date.now()};
       if(!await run(async()=>{id=(await S.db.collection('items').add(data)).id;})) return;
       if(!itemById(id)) S.items=[...S.items,{id,...data}];
       isNew=true;
     }
-    const visit=UL.visit;$('#ulDlg').close();
-    runUpload(files,id||null,isNew,visit,day);
+    const visit=UL.visit;
+    if(id&&!isNew&&where&&!await run(()=>givePlace(id,visit,where))) return;
+    $('#ulDlg').close();
+    runUpload(files,id||null,isNew,visit,day,where);
   }finally{UL.busy=false;}
 };
-async function runUpload(files,tagId,keepDates,visit,day){ /* tagId: one for all, or a list with one for each file; day: a date chosen by hand */
+async function runUpload(files,tagId,keepDates,visit,day,where){ /* tagId: one for all, or a list with one for each file; day: a date chosen by hand; where: a place typed for them */
   if(S.uploading){toast('上一批还在传，等一下');return;}
   const quiet=S.view==='album'&&!$('#memDlg').open; /* the album button already shows progress */
   let ok=0;
@@ -899,7 +922,7 @@ async function runUpload(files,tagId,keepDates,visit,day){ /* tagId: one for all
       const up=await S.assets.upload(blob);
       if(S.assets.addThumb) await S.assets.addThumb(up.id,thumb).catch(e=>console.warn('small copy',e)); /* fillThumbs tries again */
       await S.db.collection('photos').add({assetId:up.id,caption:'',place:tag&&tag.place||'',itemIds:tag?[tag.id]:[],w,h:hh,
-        date:when.date,time:when.time,createdAt:Date.now()+i,...own,...fill});
+        date:when.date,time:when.time,createdAt:Date.now()+i,...own,...fill,...(where?{place:where.place,placeId:where.placeId||null}:{})});
       ok++;
     }catch(e){console.error(e);toast(errMsg(e));}
   }
@@ -1317,7 +1340,8 @@ $('#mem-file').onchange=()=>{
   const files=[...$('#mem-file').files];$('#mem-file').value='';
   if(!files.length||!itemById(MEM.id)) return;
   if(!S.assets){toast('现在还不能上传照片');return;}
-  runUpload(files,MEM.id,false,MEM.to);
+  const home=placeHome(itemById(MEM.id),MEM.to);
+  if(home&&!home.place) openUpload(files,MEM.id,null,MEM.to);else runUpload(files,MEM.id,false,MEM.to); /* no place yet: the upload window offers one */
 };
 function drawMem(){
   const it=itemById(MEM.id);
@@ -1508,10 +1532,10 @@ function gmLoad(){
   return GEO.lib;
 }
 /* the same search serves the memory form (it), the photo window (lb) and the extra-day form in the detail window (mv) */
-let LBgeo=null,MVgeo=null;
+let LBgeo=null,MVgeo=null,ULgeo=null,TGgeo=null; /* ul: the upload window, tg: picking photos from the album */
 const geo$=k=>$('#'+GEO.at+'-'+k);
-const geoNow=()=>GEO.at==='lb'?LBgeo:GEO.at==='mv'?MVgeo:ITgeo;
-const geoSet=v=>{if(GEO.at==='lb') LBgeo=v;else if(GEO.at==='mv') MVgeo=v;else ITgeo=v;};
+const geoNow=()=>GEO.at==='lb'?LBgeo:GEO.at==='mv'?MVgeo:GEO.at==='ul'?ULgeo:GEO.at==='tg'?TGgeo:ITgeo;
+const geoSet=v=>{if(GEO.at==='lb') LBgeo=v;else if(GEO.at==='mv') MVgeo=v;else if(GEO.at==='ul') ULgeo=v;else if(GEO.at==='tg') TGgeo=v;else ITgeo=v;};
 const geoOf=v=>v&&v.placeId?{placeId:v.placeId}:v&&v.lat!=null&&v.lng!=null?{lat:v.lat,lng:v.lng}:null;
 function geoShow(at,v){geoReset();GEO.at=at;GEO.label='';geoReset();geoSet(geoOf(v));drawGeo();}
 function drawGeo(){
@@ -1564,7 +1588,7 @@ function geoList(found){
 }
 function geoSoon(){clearTimeout(GEO.timer);GEO.timer=setTimeout(geoSearch,300);}
 /* don't search half-typed pinyin: wait for the input method to commit */
-for(const at of ['it','lb','mv']){
+for(const at of ['it','lb','mv','ul','tg']){
   const box=$('#'+at+'-place'),use=()=>{if(GEO.at!==at){geoReset();GEO.at=at;GEO.label='';}};
   box.oninput=e=>{use();if(!e.isComposing) geoSoon();};
   box.addEventListener('compositionend',()=>{use();geoSoon();});

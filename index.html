@@ -278,6 +278,9 @@
 
 <dialog id="tagDlg"><div class="dlg">
   <h3 id="tag-h">挑照片</h3>
+  <label id="tg-place-row" class="ul-date" hidden>这次在哪（可选，还没记地点）<input id="tg-place" maxlength="80" autocomplete="off" placeholder="输入地名，会有联想"></label>
+  <div id="tg-geo-list"></div>
+  <div id="tg-geo-state"></div>
   <div class="pick-grid" id="tag-grid"></div>
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="tag-cancel">取消</button><button class="btn primary" id="tag-save">保存</button></div>
 </div></dialog>
@@ -303,6 +306,10 @@
   <div id="ul-pick" class="tk"></div>
   <label id="ul-date-row" class="ul-date">照片日期<input id="ul-date" type="date" data-clear="用拍摄时间" data-empty="用照片的拍摄时间"></label>
   <div id="ul-date-tip" class="muted ul-date-tip"></div>
+  <label id="ul-place-row" class="ul-date">地点（可选）<input id="ul-place" maxlength="80" autocomplete="off" placeholder="输入地名，会有联想"></label>
+  <div id="ul-geo-list"></div>
+  <div id="ul-geo-state"></div>
+  <div id="ul-place-tip" class="muted ul-date-tip"></div>
   <div id="ul-note" class="muted" style="font-size:13px"></div>
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="ul-cancel" type="button">取消</button><button class="btn primary" id="ul-save" type="button">上传</button></div>
 </div></dialog>
