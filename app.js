@@ -1289,7 +1289,15 @@ function drawGeo(){
     h('button',{class:'edit-link',type:'button',onclick:()=>{geoSet(null);drawGeo();}},'清除定位'));
 }
 function geoReset(){clearTimeout(GEO.timer);GEO.seq++;GEO.last='';geo$('geo-list').replaceChildren();}
-function geoNote(text){geo$('geo-list').replaceChildren(h('div',{class:'muted'},text));}
+function geoNote(text){geo$('geo-list').replaceChildren(h('div',{class:'muted'},text));geoReveal();}
+/* the place box sits low in the form: bring the suggestions up from behind the button bar (and a phone's keyboard) */
+function geoReveal(){
+  const box=geo$('place'),list=geo$('geo-list'),dlg=box.closest('dialog');if(!dlg||!dlg.open) return;
+  let sc=list;while(sc&&sc!==dlg&&!(sc.scrollHeight>sc.clientHeight+1&&/auto|scroll/.test(getComputedStyle(sc).overflowY))) sc=sc.parentElement;
+  const bar=$('.dlg-actions',dlg),r=sc.getBoundingClientRect(),stuck=bar&&getComputedStyle(bar).position==='sticky';
+  const end=stuck?Math.min(bar.getBoundingClientRect().top,r.bottom):r.bottom,over=list.getBoundingClientRect().bottom+8-end;
+  if(over>0) sc.scrollBy({top:Math.min(over,box.getBoundingClientRect().top-r.top-34),behavior:REDUCE?'auto':'smooth'});
+}
 async function geoSearch(){
   const q=geo$('place').value.trim();
   if(q.length<2){geoReset();return;}
@@ -1319,7 +1327,7 @@ function geoList(found){
     geo$('place').value=full;geoSet({placeId:l.placeId});GEO.label=l.main;
     geoReset();GEO.token=null;GEO.last=full;drawGeo();}},h('b',{},l.main),l.sub?h('small',{},l.sub):null));
   list.push(h('div',{class:'gm-attr',translate:'no'},'Google Maps'));
-  geo$('geo-list').replaceChildren(...list);
+  geo$('geo-list').replaceChildren(...list);geoReveal();
 }
 function geoSoon(){clearTimeout(GEO.timer);GEO.timer=setTimeout(geoSearch,300);}
 /* don't search half-typed pinyin: wait for the input method to commit */
