@@ -13,6 +13,7 @@ function resize(){
   for(const c of [back,top]){c.width=Math.round(W*DPR);c.height=Math.round(H*DPR);c.style.width=W+'px';c.style.height=H+'px';}
   bctx.setTransform(DPR,0,0,DPR,0,0);tctx.setTransform(DPR,0,0,DPR,0,0);
   if(amb&&amb.init) amb.init();
+  ambDirty=true;if(typeof kick==='function') kick();
 }
 
 /* ---------- shapes ---------- */
@@ -172,7 +173,7 @@ function frost(){
 const EFFECTS={dust,snow,fireworks,lanterns,moon,hearts,bats,petals,bokeh,leaves,frost};
 
 /* ---------- top layer particles ---------- */
-function spawn(p){if(parts.length<420)parts.push(p);}
+function spawn(p){if(parts.length<420){parts.push(p);topDirty=true;kick();}}
 function confetti(x,y,n){
   if(!enabled) return;n=n||(small()?50:90);
   for(let i=0;i<n;i++){
@@ -201,29 +202,44 @@ function drawPart(c,p){
 }
 
 /* ---------- loop ---------- */
+/* Runs only while there is something to draw: with effects off and no confetti it stops (it used to clear two
+   full-screen canvases on every frame, all day). The slow background effects redraw 30 times a second, not 60-120. */
+let running=false,ambT=0,ambDirty=false,topDirty=false;
+const AMB_STEP=1/30;
+function kick(){if(!running){running=true;last=performance.now();requestAnimationFrame(frame);}}
 function frame(t){
-  requestAnimationFrame(frame);
   const dt=Math.min(.05,(t-last)/1000||0);last=t;
+  const ambOn=!!(enabled&&amb);
+  if(!ambOn&&!parts.length){
+    if(ambDirty){bctx.clearRect(0,0,W,H);ambDirty=false;}
+    if(topDirty){tctx.clearRect(0,0,W,H);topDirty=false;}
+    running=false;return;
+  }
+  requestAnimationFrame(frame);
   if(document.hidden) return;
-  bctx.clearRect(0,0,W,H);tctx.clearRect(0,0,W,H);
-  if(enabled&&amb){amb.update(dt);amb.draw(bctx);}
-  if(parts.length){
+  if(ambOn){
+    ambT+=dt;
+    if(ambT>=AMB_STEP||!ambDirty){bctx.clearRect(0,0,W,H);amb.update(ambT);amb.draw(bctx);ambT=0;ambDirty=true;}
+  }else if(ambDirty){bctx.clearRect(0,0,W,H);ambDirty=false;}
+  if(parts.length||topDirty){
+    tctx.clearRect(0,0,W,H);topDirty=false;
     for(let i=parts.length-1;i>=0;i--){const p=parts[i];p.vx*=Math.pow(p.drag,dt*60);p.vy=p.vy*Math.pow(p.drag,dt*60)+p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.rot+=p.vr*dt;p.life-=dt;if(p.life<=0||p.y>H+40)parts.splice(i,1);}
     for(const p of parts) drawPart(tctx,p);
-    tctx.globalAlpha=1;
+    tctx.globalAlpha=1;topDirty=parts.length>0;
   }
 }
 
 function setTheme(key,meta){
   colors=(meta&&meta.colors)||['#fff'];glyph=(meta&&meta.glyph)||'star';
   const m=(meta&&meta.fx)||'dust';
-  if(m!==mode||!amb){mode=m;amb=(EFFECTS[m]||dust)();if(W)amb.init();}
+  if(m!==mode||!amb){mode=m;amb=(EFFECTS[m]||dust)();if(W)amb.init();ambDirty=true;}
+  kick();
 }
-function enable(on){enabled=!!on;if(!enabled){bctx.clearRect(0,0,W,H);parts.length=0;}else if(amb&&amb.init)amb.init();}
+function enable(on){enabled=!!on;if(!enabled){bctx.clearRect(0,0,W,H);tctx.clearRect(0,0,W,H);parts.length=0;ambDirty=topDirty=false;}else if(amb&&amb.init)amb.init();kick();}
 
 window.addEventListener('resize',resize);
 resize();amb=dust();amb.init();
-requestAnimationFrame(frame);
+kick();
 
 // pointer: sparkle trail + click burst
 window.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')trail(e.clientX,e.clientY);},{passive:true});

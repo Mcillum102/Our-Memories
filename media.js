@@ -21,7 +21,7 @@ window.Media=function(A){
     input.addEventListener('input',()=>{if(!composing) go();});
     input.addEventListener('compositionstart',()=>{composing=true;});
     input.addEventListener('compositionend',()=>{composing=false;go();});
-    input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();go();}});
+    input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229){e.preventDefault();go();}});
     return ()=>{clearTimeout(timer);seq++;input.value='';box.replaceChildren();};
   }
 

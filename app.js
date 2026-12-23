@@ -5,7 +5,9 @@ const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>[...r.querySelectorAll(s)];
 function h(tag,props,...kids){
   const e=document.createElement(tag);
-  for(const [k,v] of Object.entries(props||{})){
+  const list=Object.entries(props||{});
+  if(props&&props.loading) list.sort((a,b)=>(b[0]==='loading')-(a[0]==='loading')); /* before src, or the image is fetched at once */
+  for(const [k,v] of list){
     if(v==null||v===false) continue;
     if(k==='class') e.className=v;
     else if(k==='style') e.style.cssText=v;
@@ -39,6 +41,8 @@ function center(el){const r=el.getBoundingClientRect();return [r.left+r.width/2,
 
 /* ---------- constants & state ---------- */
 const CUR_YEAR=new Date().getFullYear();
+/* through January the home button replays last year, and 回顾 opens on it while the new year is still empty */
+const LOOK_BACK=new Date().getMonth()===0?CUR_YEAR-1:CUR_YEAR;
 const DEFAULT_CATS=['我们的经历','吃的东西','听的歌','看的剧','纪念日'];
 const MC_SECONDS=60;
 const S={db:null,assets:null,sample:null,sampleImg:false,dbState:'connecting',photos:[],items:[],quiz:[],notes:[],thoughts:[],wishes:[],settings:{},loaded:{},
@@ -46,6 +50,8 @@ const S={db:null,assets:null,sample:null,sampleImg:false,dbState:'connecting',ph
   theme:'day',themeMode:Pref.get('theme','auto'),fxOn:Pref.get('fx',!REDUCE)};
 
 /* ---------- small helpers ---------- */
+/* Enter that only picks a candidate in a Chinese input method is not a real Enter (Safari reports it as keyCode 229) */
+const enterKey=e=>e.key==='Enter'&&!e.isComposing&&e.keyCode!==229;
 function isoDate(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 function yearOf(r){const y=parseInt(String(r.date||'').slice(0,4),10);return y>1900?y:r.year||new Date(r.createdAt||Date.now()).getFullYear();}
 function fmtDay(s){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?(+m[2])+'月'+(+m[3])+'日':'';}
@@ -104,6 +110,7 @@ function errMsg(e){
   if(c==='unsupported_type') return e.message||'这种文件格式不支持';
   if(c==='quota_or_state') return '存储空间已满或页面不可用';
   if(c==='rate_limited'||c==='resource_exhausted') return '操作太频繁，稍等一下再试';
+  if(!navigator.onLine||/failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(String(e&&e.message))) return '网络好像断了，连上以后再试一次';
   return '出错了，请稍后再试';
 }
 async function run(fn,okMsg){
@@ -250,6 +257,7 @@ function renderHeader(){
   const st=$('#status'),txt=st.querySelector('span');st.className='status';
   if(S.dbState==='connecting') txt.textContent='连接云端中…';
   else if(S.dbState==='none'){st.classList.add('bad');txt.textContent='云端未连接';}
+  else if(!navigator.onLine){st.classList.add('bad');txt.textContent='网络断开了';}
   else if(S.slow){st.classList.add('bad');txt.textContent='云端响应较慢';}
   else{st.classList.add('ok');txt.textContent='云端已连接';}
   const b=$('#banner');
@@ -296,7 +304,7 @@ function polaroid(p,list,opts){
   const src=thumbUrl(p.assetId);
   const el=h('button',{class:'pol'+(opts.sm?' sm':'')+(opts.sq?' sq':'')+(opts.cls?' '+opts.cls:''),type:'button',style:'--rot:'+rot(p.id)+'deg','aria-label':p.caption||'查看照片'},
     h('span',{class:'tape'}),
-    src?h('img',{src,alt:p.caption||'',loading:'lazy',draggable:'false'}):null,
+    src?h('img',{src,alt:p.caption||'',loading:'lazy',draggable:'false',width:p.w||null,height:p.h||null}):null,
     h('span',{class:'pcap'},p.caption||p.place||fmtFull(p.date)||''),
     opts.badge?h('span',{class:'onyr'},opts.badge):null,
     opts.pick?h('span',{class:'pick','aria-hidden':'true'},'✓'):photoTag(p));
@@ -338,7 +346,9 @@ const JAR_SVG=`<svg viewBox="0 0 200 250" aria-hidden="true">
 <text x="100" y="215" text-anchor="middle" font-family="Ma Shan Zheng,KaiTi,cursive" font-size="20" fill="#5a4a3a">回忆</text>
 </svg>`;
 
-function statEl(n,label){return h('div',{class:'stat tilt rv'},h('b',{'data-n':n},0),h('span',{},label));}
+/* still on its way from the cloud: show a placeholder, not an empty page or a 0 */
+const waiting=k=>S.dbState==='connecting'||(S.dbState==='ok'&&!S.loaded[k]);
+function statEl(n,label,k){return h('div',{class:'stat tilt rv'},waiting(k||'items')?h('b',{class:'wait'},'…'):h('b',{'data-n':n},0),h('span',{},label));}
 
 function renderHome(anim){
   const v=mount('v-home',anim);
@@ -372,7 +382,7 @@ function renderHome(anim){
       h('div',{class:'actions'},
         h('a',{class:'btn primary big',href:'#album'},'添加照片'),
         h('button',{class:'btn big',type:'button',onclick:()=>openItem(null,null)},'写一条回忆'),
-        h('button',{class:'btn big',type:'button',onclick:e=>openStory(CUR_YEAR,null,e)},'看今年回顾'),
+        h('button',{class:'btn big',type:'button',onclick:e=>openStory(LOOK_BACK,null,e)},LOOK_BACK===CUR_YEAR?'看今年回顾':'看 '+LOOK_BACK+' 回顾'),
         h('button',{class:'edit-link',type:'button',onclick:openSite},'设置'))),
     scene);
   v.append(hero);
@@ -384,7 +394,7 @@ function renderHome(anim){
 
   // --- stats ---
   const yrs=years().filter(y=>S.photos.some(p=>yearOf(p)===y)||S.items.some(i=>inYear(i,y))).length;
-  v.append(h('div',{class:'stats'},statEl(S.photos.length,'张照片'),statEl(real(S.items).length,'条回忆'),statEl(S.notes.length+S.wishes.length,'张纸条和心愿'),statEl(yrs,'个年份')));
+  v.append(h('div',{class:'stats'},statEl(S.photos.length,'张照片','photos'),statEl(real(S.items).length,'条回忆'),statEl(S.notes.length+S.wishes.length,'张纸条和心愿','notes'),statEl(yrs,'个年份')));
 
   // --- jar ---
   const out=h('div',{class:'jar-out',id:'jar-out'},h('div',{class:'muted',style:'text-align:center'},'抽出来的回忆会出现在这里'));
@@ -562,6 +572,11 @@ function renderAlbum(anim){
       ys.map(y=>h('button',{class:'chip'+(S.albumYear===y?' on':''),type:'button',onclick:()=>{S.albumYear=y;renderAlbum(false);}},y+' · '+all.filter(p=>yearOf(p)===y).length))):null,
     S.dbState==='ok'&&!S.assets?h('span',{class:'upload-note'},'上传照片需要编辑者权限'):null,
     canUp?h('span',{class:'upload-note drag-hint'},'也可以把照片直接拖进来'):null));
+  if(!list.length&&waiting('photos')){ /* same columns as the real album, blank polaroids */
+    const n=wallCols();
+    v.append(h('p',{class:'muted skel-note'},'正在从云端取照片…'),h('div',{class:'masonry skel','aria-hidden':'true'},[...Array(n)].map((_,c)=>h('div',{class:'mcol'},[0,1].map(r=>h('div',{class:'pol',style:'--rot:'+(((c+r)%3)-1)*1.5+'deg'},h('i',{style:'aspect-ratio:'+((c+r)%2?'3/4':'4/3')}),h('span',{class:'pcap'},'')))))));
+    return;
+  }
   if(!list.length){
     v.append(h('div',{class:'empty rv'},tag?'这个活动还没有照片。点「上传照片」直接传进来'+(all.length?'，或者「从相册里挑」已经传过的。':'。'):'还没有照片。点上面的「上传照片」，可以一次选很多张。',
       h('div',{class:'upload-note',style:'margin-top:8px'},'每张照片都会先压缩再存（最多约 600 KB），省空间，放大看也清楚。')));
@@ -639,7 +654,7 @@ function tagPicker(box,ctx){
         !hits.length&&!q&&!g?h('p',{class:'muted tk-none'},'「'+P.cat+'」还没有标签，在上面写一个就能新建。'):null].filter(Boolean));
     };
     inp.oninput=()=>{P.q=inp.value;fill();};
-    inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();if(!e.isComposing) make();}};
+    inp.onkeydown=e=>{if(enterKey(e)){e.preventDefault();make();}};
     box.replaceChildren(head(g?P.cat+' › '+g.title:P.cat,()=>{if(P.group) P.group=null;else P.cat=null;P.q='';P.all=false;draw();}),inp,list,
       ctx.form&&photoFirst(P.cat)?h('button',{type:'button',class:'edit-link tk-form',onclick:()=>ctx.form(P.cat,inp.value.trim(),P.group)},'想写评论、地点，或每张照片单独记一条？点这里'):'');
     fill();
@@ -962,13 +977,30 @@ window.addEventListener('drop',e=>{
   uploadFiles(files,t.id||null,t.cat);
 });
 
+/* Back (a swipe from the left edge on iPhone, the back button on Android or in a browser) closes what is open
+   on top — a photo, a detail window, the year's story, the slideshow — instead of changing the page under it. */
+const BK={stack:[],skip:0};
+function bkOpen(id,close){if(BK.stack.some(x=>x.id===id)) return;BK.stack.push({id,close});try{history.pushState({bk:id},'');}catch(e){}}
+function bkClosed(id){
+  const k=BK.stack.findIndex(x=>x.id===id);if(k<0) return;BK.stack.splice(k,1);
+  /* closed with a button: take its step off the history again; after a link that went somewhere else there is none to take */
+  setTimeout(()=>{if(history.state&&history.state.bk===id){BK.skip++;history.back();}},0);
+}
+addEventListener('popstate',()=>{
+  if(BK.skip){BK.skip--;return;}
+  const top=BK.stack[BK.stack.length-1];if(!top) return;
+  /* a form is open over it: back does nothing rather than throw away what is being typed */
+  if([...document.querySelectorAll('dialog[open]')].some(d=>d.matches(':modal')&&!BK.stack.some(x=>x.id===d.id))){try{history.pushState({bk:top.id},'');}catch(e){}return;}
+  top.close();
+});
+
 /* lightbox */
 const LB={list:[],i:0,photo:null,busy:false};
 let lbResetDel=()=>{};
 function openLB(id,list){
   LB.list=[...(list&&list.length?list:sortedPhotos())];
   LB.i=Math.max(0,LB.list.findIndex(p=>p.id===id));LB.photo=LB.list[LB.i];LBP.reset();
-  fillLB();$('#lb').showModal();
+  fillLB();$('#lb').showModal();bkOpen('lb',()=>$('#lb').close());
 }
 function fillLB(){
   const p=LB.list[LB.i];if(!p){$('#lb').close();return;}
@@ -1032,6 +1064,7 @@ function lbKeep(){ /* moving on to another photo saves what was typed on this on
 function lbStep(d){if(LB.list.length<2)return;lbKeep();LB.i=(LB.i+d+LB.list.length)%LB.list.length;LBP.reset();fillLB();}
 $('#lb-prev').onclick=()=>lbStep(-1);$('#lb-next').onclick=()=>lbStep(1);
 $('#lb-close').onclick=()=>$('#lb').close();
+$('#lb').addEventListener('close',()=>bkClosed('lb'));
 $('#lb-save').onclick=async()=>{
   const p=LB.list[LB.i];if(!p)return;
   const data=lbData(p);
@@ -1050,7 +1083,7 @@ const SH={list:[],i:0,acc:0,paused:false,timer:null,dur:5200};
 function openShow(list){
   SH.list=[...(list&&list.length?list:sortedPhotos())];if(!SH.list.length) return;
   SH.i=0;SH.paused=false;$('#show-pause').textContent='暂停';
-  $('#show-stage').replaceChildren();$('#show').hidden=false;document.body.style.overflow='hidden';
+  $('#show-stage').replaceChildren();$('#show').hidden=false;document.body.style.overflow='hidden';bkOpen('show',closeShow);
   showSlide();clearInterval(SH.timer);
   SH.timer=setInterval(()=>{
     if(SH.paused) return;SH.acc+=100;$('#show-bar').style.width=Math.min(100,SH.acc/SH.dur*100)+'%';
@@ -1067,13 +1100,14 @@ function showSlide(){
   const cap=$('#show-cap');cap.replaceChildren(p.caption||p.place||'',h('small',{},[p.place&&p.caption?p.place:'',fmtFull(p.date)].filter(Boolean).join(' · ')));
 }
 function showStep(d){if(!SH.list.length)return;SH.i=(SH.i+d+SH.list.length)%SH.list.length;showSlide();}
-function closeShow(){clearInterval(SH.timer);SH.timer=null;$('#show').hidden=true;document.body.style.overflow='';$('#show-stage').replaceChildren();}
+function closeShow(){if($('#show').hidden) return;bkClosed('show');clearInterval(SH.timer);SH.timer=null;$('#show').hidden=true;document.body.style.overflow='';$('#show-stage').replaceChildren();}
 $('#show-x').onclick=closeShow;$('#show-prev').onclick=()=>showStep(-1);$('#show-next').onclick=()=>showStep(1);
 $('#show-pause').onclick=()=>{SH.paused=!SH.paused;$('#show-pause').textContent=SH.paused?'继续':'暂停';};
 
 /* ---------- recap ---------- */
 function renderRecap(anim){
   const v=mount('v-recap',anim);
+  if(!S.recapPicked&&S.recapYear===CUR_YEAR&&S.loaded.items&&!S.items.some(i=>inYear(i,CUR_YEAR))&&S.items.some(i=>inYear(i,CUR_YEAR-1))) S.recapYear=CUR_YEAR-1;
   const ys=years().sort((p,q)=>p-q);if(!ys.includes(S.recapYear)) S.recapYear=CUR_YEAR;
   const y=S.recapYear,monthly=y>FIRST_YEAR,locked=monthly&&!monthOpen(y,0);
   if(!monthly||(S.recapMonth!=null&&!monthOpen(y,S.recapMonth))) S.recapMonth=null;
@@ -1081,7 +1115,8 @@ function renderRecap(anim){
   let photos=sortedPhotos().filter(p=>yearOf(p)===y);
   v.append(h('div',{class:'page-h'},h('h1',{},y+(monthly?' 回顾':' 年度回顾')),h('span',{class:'grow'}),
     h('div',{class:'years',role:'group','aria-label':'选年份'},ys.map(yy=>h('button',{class:'yearbtn'+(yy===y?' on':''),type:'button','aria-pressed':String(yy===y),
-      onclick:()=>{if(yy!==S.recapYear) morph(yy>S.recapYear?'next':'prev',()=>{S.recapYear=yy;S.recapMonth=null;renderRecap(false);});}},yy,yy>FIRST_YEAR&&!monthOpen(yy,0)?h('span',{},'🔒'):null)))));
+      onclick:()=>{S.recapPicked=true;if(yy!==S.recapYear) morph(yy>S.recapYear?'next':'prev',()=>{S.recapYear=yy;S.recapMonth=null;renderRecap(false);});}},yy,yy>FIRST_YEAR&&!monthOpen(yy,0)?h('span',{},'🔒'):null)))));
+  if(waiting('items')){v.append(h('div',{class:'cards skel','aria-label':'回忆加载中'},[...Array(3)].map(()=>h('div',{class:'card'},h('i'),h('i'),h('i')))));return;}
   if(monthly){
     v.append(monthGrid(y,items,photos));
     if(locked){reveal(v);return;}
@@ -1237,7 +1272,7 @@ function openMemory(id){
   const x=itemById(id);
   if(x&&kindOf(x.category)){media().open(id);return;}
   MEM.id=id;MEM.sig=MEM.psig='';MEM.pick=null;MEM.v=0;dayForm(false);drawMem();$('#memDlg .dlg').scrollTop=0;
-  if(itemById(id)&&!$('#memDlg').open) $('#memDlg').showModal();
+  if(itemById(id)&&!$('#memDlg').open){$('#memDlg').showModal();bkOpen('memDlg',()=>$('#memDlg').close());}
 }
 /* from a photo tag or the album: go to 回顾 and show that activity */
 function goMemory(id){
@@ -1357,6 +1392,7 @@ async function savePicks(){
   S.items=S.items.map(x=>x.id===id?{...x,picks}:x);MEM.pick=null;drawMem();if(S.view==='recap') renderRecap(false);
 }
 $('#mem-close').onclick=()=>$('#memDlg').close();
+$('#memDlg').addEventListener('close',()=>bkClosed('memDlg'));
 $('#mem-edit').onclick=()=>{const it=itemById(MEM.id);if(it) openItem(it);};
 $('#mem-add').onclick=()=>{const id=MEM.id;$('#memDlg').close();location.hash='#album/'+id;};
 $('#memDlg').addEventListener('click',e=>{if(e.target===$('#memDlg')) $('#memDlg').close();});
@@ -1466,7 +1502,7 @@ for(const at of ['it','lb','mv']){
   const box=$('#'+at+'-place'),use=()=>{if(GEO.at!==at){geoReset();GEO.at=at;GEO.label='';}};
   box.oninput=e=>{use();if(!e.isComposing) geoSoon();};
   box.addEventListener('compositionend',()=>{use();geoSoon();});
-  box.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();use();if(!e.isComposing){clearTimeout(GEO.timer);GEO.last='';geoSearch();}}};
+  box.onkeydown=e=>{if(enterKey(e)){e.preventDefault();use();clearTimeout(GEO.timer);GEO.last='';geoSearch();}};
 }
 let IT=null;
 let itResetDel=()=>{},ITdirty=false,ITask=0;
@@ -1706,6 +1742,8 @@ $('#it-save').onclick=async()=>{
   if(ok){
     S.items=itemById(id)?S.items.map(x=>x.id===id?{id,...data}:x):[...S.items,{id,...data}];
     if(ids.length) await patchPhotos(S.photos.filter(p=>ids.includes(p.id)),p=>({itemIds:[...new Set([...(p.itemIds||[]),id])],...tagFill(id,p)}),'');
+    const was=IT&&!IT.dates&&!visitsOf(IT).length&&IT.date,moved=was&&!data.dates&&!data.visits&&data.date!==was?photosOf(id).filter(p=>p.date===was&&!ids.includes(p.id)):[];
+    if(moved.length&&await patchPhotos(moved,()=>({date:data.date}),'')) toast('已保存，'+moved.length+' 张照片的日期也改成了 '+fmtDay(data.date));
     if(files.length) runUpload(files,id);
     $('#itemDlg').close();if(!inYear(data,S.recapYear)) S.recapYear=yearOf(data);Snd.play('pop');if(S.view==='recap')renderRecap(false);if($('#memDlg').open) drawMem();}
 };
@@ -1718,9 +1756,9 @@ itResetDel=twoStep($('#it-del'),async()=>{
 
 /* ---------- story: the page-by-page recap (story.js) ---------- */
 let STORY=null;
-function story(){return STORY||(STORY=window.Story({S,h,$,$$,run,toast,FX,Snd,Pref,T,REDUCE,PICKS,blobUrl,thumbUrl,itemById,noteRows,whoName,twoStep,countUp,rot,cats,kindOf,isFood,media,photosOf,sortedPhotos,front,
+function story(){return STORY||(STORY=window.Story({closed:()=>bkClosed('story'),S,h,$,$$,run,toast,FX,Snd,Pref,T,REDUCE,PICKS,blobUrl,thumbUrl,itemById,noteRows,whoName,twoStep,countUp,rot,cats,kindOf,isFood,media,photosOf,sortedPhotos,front,
   isGroup,parentOf,real,firstDay,inYear,inMonth,yearOf,monthOf,visitsOf,placeNames,fmtDay,fmtDays,fmtFull}));}
-function openStory(year,month,e){story().open(year,month,e&&e.currentTarget);}
+function openStory(year,month,e){story().open(year,month,e&&e.currentTarget);if(STORY&&STORY.isOpen()) bkOpen('story',()=>STORY.close());}
 document.addEventListener('keydown',e=>{
   if(STORY&&STORY.key(e)) return;
   if(!$('#show').hidden){
@@ -1747,7 +1785,7 @@ function renderCorner(anim){
     const text=inp.value.trim();if(!text)return;
     if(await run(()=>S.db.collection('wishes').add({text,done:false,doneAt:null,createdAt:Date.now()}),'')){inp.value='';Snd.play('pop');}
   };
-  inp.addEventListener('keydown',e=>{if(e.key==='Enter')addWish();});
+  inp.addEventListener('keydown',e=>{if(enterKey(e))addWish();});
   const bar=h('i');
   v.append(h('div',{class:'block-h rv'},h('h2',{},'愿望清单'),h('span',{class:'muted',style:'font-size:14px'},wishes.length?'已完成 '+done+' / '+wishes.length:'')),
     h('div',{class:'wishbox rv'},
@@ -1804,6 +1842,13 @@ $('#n-save').onclick=async()=>{
 /* ---------- quiz ---------- */
 const Q={open:null,manage:false,on:false,list:[],i:0,score:0,streak:0,log:[],answered:false,timer:null,t0:0,shuffle:false,token:0};
 function stopTimer(){clearInterval(Q.timer);Q.timer=null;}
+const RUN='quizRun';
+function savedRun(setId){
+  const r=Pref.get(RUN,null);if(!r||r.set!==setId||!Array.isArray(r.ids)) return null;
+  const list=r.ids.map(id=>S.quiz.find(q=>q.id===id)).filter(Boolean);
+  return list.length&&r.i>0&&r.i<list.length?{...r,list}:null;
+}
+function resumeQuiz(r){Object.assign(Q,{on:true,list:r.list,i:r.i,score:r.score||0,streak:r.streak||0,log:r.log||[],answered:false,token:Q.token+1});window.scrollTo({top:0});drawQuiz();}
 function renderQuizView(){if(Q.on)return;drawQuiz();}
 function drawQuiz(){
   const v=$('#v-quiz');v.replaceChildren();v.classList.add('still');
@@ -1844,7 +1889,7 @@ function drawGrid(v){
     h('button',{class:'qset qset-add',type:'button',onclick:()=>openSet(null)},'+ 新建问答')));
 }
 function drawSet(v,set){
-  const qs=setQuestions(set.id);
+  const qs=setQuestions(set.id),run=savedRun(set.id);
   const shuf=h('input',{type:'checkbox',id:'shuf'});shuf.checked=Q.shuffle;
   shuf.onchange=()=>{Q.shuffle=shuf.checked;};
   v.append(h('div',{class:'page-h'},h('button',{class:'btn small',type:'button',onclick:()=>{Q.open=null;Q.manage=false;drawQuiz();window.scrollTo({top:0});}},'← 全部问答')));
@@ -1855,7 +1900,8 @@ function drawSet(v,set){
       set.desc?h('p',{class:'muted',style:'margin:4px 0 0'},set.desc):null,
       h('p',{class:'muted',style:'margin:8px 0 14px;font-size:13px'},tx('set_intro',{n:qs.length,max:qs.length*1000})),
       h('div',{style:'display:flex;gap:10px;align-items:center;flex-wrap:wrap'},
-        h('button',{class:'btn primary big',type:'button',disabled:qs.length?null:true,onclick:startQuiz},tx('start')),
+        run?h('button',{class:'btn primary big',type:'button',onclick:()=>resumeQuiz(run)},'继续答题 · 第 '+(run.i+1)+' 题（'+(run.score||0)+' 分）'):null,
+        h('button',{class:'btn big'+(run?'':' primary'),type:'button',disabled:qs.length?null:true,onclick:startQuiz},run?'从头开始':tx('start')),
         h('label',{style:'font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center'},shuf,tx('shuffle'))),
       h('div',{style:'display:flex;gap:8px;margin-top:14px;flex-wrap:wrap'},manageBtn,
         h('button',{class:'btn',type:'button',onclick:()=>openSet(set)},'编辑封面')))));
@@ -1907,6 +1953,7 @@ $('#qs-save').onclick=async()=>{
 async function startQuiz(){
   const l=sortedQuiz();if(!l.length)return;
   if(Q.shuffle) shuffle(l);
+  Pref.set(RUN,null);
   Object.assign(Q,{on:true,list:l,i:0,score:0,streak:0,log:[],answered:false,token:Q.token+1});
   const tok=Q.token;
   window.scrollTo({top:0});
@@ -1949,12 +1996,14 @@ function drawQuestion(v){
     const rng=h('input',{type:'range',min,max,step:1,value:mid,'aria-label':'你的答案'});
     rng.oninput=()=>{val.textContent=rng.value;Snd.play('tick');};
     const go=h('button',{class:'btn primary big',type:'button'},tx('submit'));
-    card.append(h('div',{class:'numbox'},val,rng,h('div',{class:'range-lab'},h('span',{},min),h('span',{},max)),go));
+    const nudge=d=>{if(Q.answered) return;const n=Math.min(max,Math.max(min,+rng.value+d));if(n===+rng.value) return;rng.value=n;val.textContent=n;Snd.play('tick');};
+    const step=(d,t,l)=>h('button',{class:'num-step',type:'button','aria-label':l,onclick:()=>nudge(d)},t);
+    card.append(h('div',{class:'numbox'},h('div',{class:'num-row'},step(-1,'−','少一个'),val,step(1,'+','多一个')),rng,h('div',{class:'range-lab'},h('span',{},min),h('span',{},max)),go));
     go.onclick=()=>{
       if(Q.answered)return;Q.answered=true;
       const g=+rng.value,diff=Math.abs(g-q.answer),range=Math.max(1,max-min);
       const pts=diff===0?1000:Math.round(800*Math.max(0,1-diff/Math.max(1,range*0.4)));
-      rng.disabled=true;go.hidden=true;
+      rng.disabled=true;go.hidden=true;card.querySelectorAll('.num-step').forEach(b=>{b.disabled=true;});
       finishQ(card,scoreEl,right,q,pts,diff===0||pts>=500,diff===0?tx('num_exact'):(pts>=500?tx('num_close',{diff}):tx('num_far',{diff})),tx('num_line',{answer:q.answer,guess:g}));
     };
   }else if(q.type==='text'){
@@ -1970,7 +2019,7 @@ function drawQuestion(v){
       finishQ(card,scoreEl,right,q,ok?1000:0,ok,ok?tx('right'):tx('text_wrong'),tx('text_line',{answer:textAnswers(q)[0],guess:g}));
     };
     go.addEventListener('click',submit);
-    inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();submit();}});
+    inp.addEventListener('keydown',e=>{if(enterKey(e)){e.preventDefault();submit();}});
   }else{
     const bar=h('i');const secs=h('div',{class:'timer-s'},MC_SECONDS+'s');
     card.append(h('div',{class:'timer'},bar),secs);
@@ -2005,6 +2054,7 @@ function finishQ(card,scoreEl,right,q,pts,good,head,line){
   const bonus=good&&pts>0?Math.min(Q.streak-1,4)*50:0;
   const gain=pts+bonus,before=Q.score;
   Q.score+=gain;Q.log.push({q:q.q,pts:gain,good});
+  Pref.set(RUN,{set:Q.open,ids:Q.list.map(x=>x.id),i:Q.i+1,score:Q.score,streak:Q.streak,log:Q.log});
   countUp(scoreEl,Q.score,700,before,v=>tx('score',{score:Math.round(v)}));
   if(good&&Q.streak>=2&&!right.querySelector('.streak')) right.append(h('span',{class:'streak'},tx('streak',{streak:Q.streak})));
   card.classList.remove('shake','glow');void card.offsetWidth;
@@ -2021,6 +2071,7 @@ function finishQ(card,scoreEl,right,q,pts,good,head,line){
     h('div',{class:'nx'},h('button',{class:'btn primary',type:'button',onclick:()=>{Q.i++;drawQuiz();window.scrollTo({top:0});}},last?tx('see_result'):tx('next')))));
 }
 function drawResult(v){
+  Pref.set(RUN,null);
   const max=Q.list.length*1000;
   const big=h('div',{class:'result-big'},0);
   v.append(h('div',{class:'qwrap'},h('div',{class:'qcard'},
@@ -2164,8 +2215,10 @@ function renderView(anim){
     case 'corner':renderCorner(anim);break;
   }
 }
+const SC={key:'',pos:{}};
 function show(scroll){
-  const next=routeFromHash();
+  const next=routeFromHash(),key=location.hash||'#home';
+  if(SC.key&&SC.key!==key) SC.pos[SC.key]=window.scrollY;
   if(next!==S.view&&S.view==='quiz'&&Q.on){stopTimer();Q.on=false;Q.token++;}
   S.view=next;S.albumItem=tagFromHash();S.sel=null;
   VIEWS.forEach(x=>$('#v-'+x).classList.toggle('on',x===S.view));
@@ -2174,7 +2227,8 @@ function show(scroll){
   if($('#memDlg').open) $('#memDlg').close();
   if(MD) MD.closeAll();
   if(MEM.pending&&S.view==='recap'){const id=MEM.pending;MEM.pending=null;openMemory(id);}
-  if(scroll!==false) window.scrollTo({top:0});
+  if(scroll!==false) window.scrollTo({top:SC.pos[key]||0,behavior:'instant'}); /* the page jumps back to where it was, it does not glide there */
+  SC.key=key;
 }
 let queued=false;
 function rerender(){
@@ -2209,6 +2263,20 @@ function subscribe(){
     if(changed){drawNames();rerender();}
   },onErr);
 }
+const VER={tag:null,shown:false};
+async function checkVersion(){
+  if(!/^https?:$/.test(location.protocol)||VER.shown||!navigator.onLine) return;
+  let t=null;try{const r=await fetch('app.js',{method:'HEAD',cache:'no-store'});if(r.ok) t=r.headers.get('etag')||r.headers.get('last-modified');}catch(e){}
+  if(!t) return;if(!VER.tag){VER.tag=t;return;}
+  if(t!==VER.tag){VER.shown=true;document.body.append(h('button',{class:'update-pill',type:'button',onclick:()=>location.reload()},'网站更新了 · 点这里刷新'));}
+}
+checkVersion();setInterval(checkVersion,10*60e3);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden) checkVersion();});
+addEventListener('online',renderHeader);addEventListener('offline',renderHeader);
+/* closing or reloading the page in the middle of an upload asks first */
+addEventListener('beforeunload',e=>{if(S.uploading){e.preventDefault();e.returnValue='';}});
+/* tapping the page you are on goes back to its top */
+$$('#nav a').forEach(a=>a.addEventListener('click',e=>{if(a.getAttribute('href')===location.hash){e.preventDefault();window.scrollTo({top:0,behavior:REDUCE?'auto':'smooth'});}}));
 applyTheme(false);
 show(false);
 (async()=>{

@@ -168,6 +168,7 @@
   }
   // phones drop websockets in the background: refresh everything when the tab comes back
   document.addEventListener('visibilitychange', () => { if (!document.hidden) live.forEach((h) => h.reload()); });
+  window.addEventListener('online', () => live.forEach((h) => h.reload())); // back from a dropped connection
 
   const db = {
     collection(name) {

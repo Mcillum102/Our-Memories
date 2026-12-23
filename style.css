@@ -1082,3 +1082,33 @@ textarea::-webkit-resizer{background:none}
 *{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 32%,transparent) transparent}
 @supports not (scrollbar-width:thin){::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:8px;background:color-mix(in srgb,var(--ink) 32%,transparent) content-box}}
 html{scrollbar-color:color-mix(in srgb,var(--ink) 32%,var(--bg)) var(--bg)}
+
+/* ---------- comfort on phones ---------- */
+/* iPhone zooms the whole page into a field smaller than 16px when it is tapped, and stays zoomed: fields are 16px on touch screens */
+@media (pointer:coarse){.dlg :is(input,textarea),.lb-meta :is(input,textarea),.fp-cell input,.tk-q{font-size:16px}}
+/* no double-tap zoom on things that get tapped quickly: calendar days, answers, arrows */
+a,button,input,label,select,textarea,summary,[role=button]{touch-action:manipulation}
+/* the page behind an open window stays still */
+html:has(dialog:modal){overflow:hidden}
+html{scrollbar-gutter:stable}
+/* a new version is out: one tap reloads */
+.update-pill{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top));transform:translateX(-50%);z-index:90;padding:9px 18px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink,#fff);font:inherit;font-size:14px;font-weight:600;box-shadow:0 10px 30px -8px rgba(0,0,0,.45);cursor:pointer;white-space:nowrap;animation:pkin .3s ease}
+/* waiting for the cloud: soft placeholders instead of "nothing here yet" */
+.skel .pol{cursor:default;pointer-events:none}
+.skel .pol i{display:block;width:100%;border-radius:1px}
+.skel .card i{background:linear-gradient(100deg,color-mix(in srgb,var(--ink) 9%,transparent) 30%,color-mix(in srgb,var(--ink) 16%,transparent) 50%,color-mix(in srgb,var(--ink) 9%,transparent) 70%) 0 0/300% 100%;animation:skel 1.4s ease-in-out infinite}
+.skel-note{margin:8px 0 0}
+.skel .card{pointer-events:none;display:grid;gap:10px;padding:18px}
+.skel .card i{display:block;height:14px;border-radius:7px}
+.skel .card i:first-child{height:20px;width:60%}.skel .card i:last-child{width:40%}
+.stat b.wait{opacity:.45}
+/* inside a polaroid: the same beige as a photo that is still loading */
+.skel .pol i{background:linear-gradient(100deg,#d8d0c4 30%,#e8e1d6 50%,#d8d0c4 70%) 0 0/300% 100%;animation:skel 1.4s ease-in-out infinite}
+@keyframes skel{from{background-position:100% 0}to{background-position:0 0}}
+@media (prefers-reduced-motion:reduce){.skel .pol i,.skel .card i{animation:none}}
+/* quiz numbers: − and + beside the big number */
+.num-row{display:flex;align-items:center;justify-content:center;gap:22px}
+.num-row .numval{min-width:1.6em}
+.num-step{width:50px;height:50px;border-radius:50%;border:1.5px solid var(--line);background:var(--glass);color:var(--ink);font:inherit;font-size:28px;line-height:1;cursor:pointer;flex:none;transition:transform .12s,border-color .2s}
+.num-step:active{transform:scale(.92)}.num-step:hover{border-color:var(--accent)}
+.num-step:disabled{opacity:.35;cursor:default}
