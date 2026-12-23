@@ -2,7 +2,7 @@
    想法存在 notes 表里（kind:'recap'），app.js 读进来时会和小角落的纸条分开放（S.thoughts）。
    背景音乐是歌单第一首，用 media.js 的 YouTube 播放器；画面必须看得见，且不小于 200×200（YouTube 的规定）。 */
 window.Story=function(A){
-  const {S,h,$,$$,run,toast,FX,Snd,Pref,T,REDUCE,blobUrl,itemById,noteRows,whoName,twoStep}=A;
+  const {S,h,$,$$,run,toast,FX,Snd,Pref,T,REDUCE,blobUrl,thumbUrl,itemById,noteRows,whoName,twoStep}=A;
   const root=$('#story'),stage=$('#story-stage'),dock=$('#story-dock');
   const EMOJI=['❤️','😂','🥹','🔥'];
   const PAL=[['#3a2a6b','#12091f','#ffd166'],['#12405a','#07161f','#7fd4ff'],['#6b2a3f','#1f0a12','#ff9db8'],['#1f5a3f','#07160e','#8fd4a6'],['#6b4a1f','#1a1007','#ffcf5c'],['#4a2a6b','#12091f','#d49be0']];
@@ -14,12 +14,12 @@ window.Story=function(A){
     const p=PAL[k%PAL.length];
     return h('div',{class:'sl '+(cls||''),style:'--g1:'+p[0]+';--g2:'+p[1]+';--g3:'+p[2]},inner);
   }
-  const img=(p,cls,style)=>h('img',{class:cls,src:blobUrl(p.assetId),alt:p.caption||'',style,draggable:'false'});
+  const img=(p,cls,style,small)=>h('img',{class:cls,src:(small?thumbUrl:blobUrl)(p.assetId),alt:p.caption||'',style,draggable:'false'});
   const meta=it=>h('div',{class:'st-meta'},it.date?h('span',{},A.fmtDays(it,true)):null,A.placeNames(it).length?h('span',{},'📍 '+A.placeNames(it).join('、')):null);
 
   function pageOpen(year,month,photos){
     const pick=spread(photos,6);
-    return {key:'open',build:()=>frame(0,'sl-open',h('div',{class:'st-float','aria-hidden':'true'},pick.map((p,i)=>img(p,'','--i:'+i+';--r:'+A.rot(p.id)*2+'deg'))),
+    return {key:'open',build:()=>frame(0,'sl-open',h('div',{class:'st-float','aria-hidden':'true'},pick.map((p,i)=>img(p,'','--i:'+i+';--r:'+A.rot(p.id)*2+'deg',true))),
       h('div',{class:'sl-in'},h('div',{class:'kick'},'这一年'),h('div',{class:'bigyear',id:'st-year'},year-12),h('h2',{},month==null?'年度回顾':(month+1)+' 月回顾'),
         h('p',{class:'st-tip'},'慢慢看，想停多久都行。每一页下面都可以写想法。'))),
       enter:()=>A.countUp($('#st-year'),year,1600,year-12)};
@@ -42,7 +42,7 @@ window.Story=function(A){
       const draw=toss=>{
         const p=list[n],next=list[(n+1)%list.length];
         const old=pile.querySelector('.now');
-        bg.replaceChildren(img(p));
+        bg.replaceChildren(img(p,'','',true));
         if(old&&toss&&!REDUCE){old.classList.remove('now');old.classList.add('gone');setTimeout(()=>old.remove(),520);}else if(old) old.remove();
         $$('.next',pile).forEach(e=>e.remove());
         if(list.length>1) pile.prepend(h('span',{class:'ph next'},img(next)));
@@ -79,7 +79,7 @@ window.Story=function(A){
     return {key:'mosaic',build:()=>{
       const box=h('div',{class:'mosaic'});
       const deal=()=>{const pick=shuffle(photos).slice(0,9);
-        box.replaceChildren(...pick.map((p,i)=>h('button',{type:'button',style:'--i:'+i+';--rot:'+A.rot(p.id)+'deg','aria-label':'放大看',onclick:()=>peek(pick.map(photoCard),i,false)},img(p))));};
+        box.replaceChildren(...pick.map((p,i)=>h('button',{type:'button',style:'--i:'+i+';--rot:'+A.rot(p.id)+'deg','aria-label':'放大看',onclick:()=>peek(pick.map(photoCard),i,false)},img(p,'','',true))));};
       deal();
       return frame(4,'',h('div',{class:'sl-in'},h('h2',{},'随手翻到的瞬间'),box,h('button',{class:'btn',type:'button',onclick:()=>{deal();Snd.play('pop');}},'再抽 9 张')));
     }};

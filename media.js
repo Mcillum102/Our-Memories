@@ -498,7 +498,7 @@ window.Media=function(A){
   $('#sh-file').onchange=async()=>{
     const f=$('#sh-file').files[0];$('#sh-file').value='';
     if(!f||!S.assets) return;
-    E.up=true;try{toast('上传中…');const {blob}=await prepImage(f);const up=await S.assets.upload(blob);E.pick={...E.pick,posterId:up.id,poster:''};drawPoster();toast('海报传好了');}
+    E.up=true;try{toast('上传中…');const {blob}=await prepImage(f,1200);const up=await S.assets.upload(blob);E.pick={...E.pick,posterId:up.id,poster:''};drawPoster();toast('海报传好了');}
     catch(e){console.error(e);toast(e.message||'这张图传不上去');}
     finally{E.up=false;}
   };

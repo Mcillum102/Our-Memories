@@ -151,7 +151,7 @@
       try {
         let rows = await fetchAll(table);
         if (onlyKey != null) rows = rows.filter((r) => r[keyCol(table)] === onlyKey);
-        if (table === 'photos') await signUrls(rows.map((r) => r.data && r.data.assetId));
+        if (table === 'photos') await signUrls(rows.flatMap((r) => (r.data && r.data.assetId ? [r.data.assetId, thumbOf(r.data.assetId)] : [])));
         if (table === 'items') await signUrls(rows.map((r) => r.data && r.data.posterId));
         if (alive) onData(rows);
       } catch (e) { if (alive && onErr) onErr(e); }
@@ -216,6 +216,14 @@
   /* ---------- assets: private bucket + signed URLs ---------- */
   const SIGN_SECS = 7 * 24 * 3600;
   const urls = new Map(); // id -> {u, exp}
+  const thumbOf = (id) => 't-' + id; // the small copy sits next to the photo; no such file = not made yet
+  // links are kept between visits: a fresh link every time would make the browser download every photo again
+  const URLS = 'our-photo-links';
+  try {
+    const now = Date.now();
+    Object.entries(JSON.parse(localStorage.getItem(URLS) || '{}')).forEach(([id, e]) => { if (e && e.exp > now + 3600e3) urls.set(id, e); });
+  } catch (e) { /* start empty */ }
+  const keepUrls = () => { try { localStorage.setItem(URLS, JSON.stringify(Object.fromEntries(urls))); } catch (e) { /* full or blocked: fine without */ } };
   async function signUrls(ids) {
     const now = Date.now();
     const need = [...new Set(ids.filter((i) => i && !(urls.get(i) && urls.get(i).exp > now + 3600e3)))];
@@ -225,19 +233,35 @@
       if (error) { console.error(error); continue; }
       (data || []).forEach((d, k) => { if (d && d.signedUrl) urls.set(part[k], { u: d.signedUrl, exp: now + SIGN_SECS * 1000 }); });
     }
+    if (need.length) keepUrls();
   }
+  const YEAR = '31536000'; // a stored photo never changes, so browsers may keep it
   const assets = {
     async upload(blob) {
       const id = crypto.randomUUID();
-      const { error } = await sb.storage.from(BUCKET).upload(id, blob, { contentType: blob.type || 'image/jpeg', upsert: false });
+      const { error } = await sb.storage.from(BUCKET).upload(id, blob, { contentType: blob.type || 'image/jpeg', upsert: false, cacheControl: YEAR });
       if (error) throw wrap(error);
       await signUrls([id]);
       return { id };
     },
+    async addThumb(id, blob) {
+      const { error } = await sb.storage.from(BUCKET).upload(thumbOf(id), blob, { contentType: blob.type || 'image/jpeg', upsert: false, cacheControl: YEAR });
+      if (error && !/exist|duplicate/i.test(error.message || '')) throw wrap(error); // the other phone was first: fine
+      await signUrls([thumbOf(id)]);
+    },
+    async usage() {
+      let bytes = 0;
+      for (let offset = 0; ; offset += 1000) {
+        const { data, error } = await sb.storage.from(BUCKET).list('', { limit: 1000, offset });
+        if (error) throw wrap(error);
+        data.forEach((f) => { bytes += (f.metadata && f.metadata.size) || 0; });
+        if (data.length < 1000) return bytes;
+      }
+    },
     async delete(id) {
-      const { error } = await sb.storage.from(BUCKET).remove([id]);
+      const { error } = await sb.storage.from(BUCKET).remove([id, thumbOf(id)]);
       if (error) throw wrap(error);
-      urls.delete(id);
+      urls.delete(id); urls.delete(thumbOf(id)); keepUrls();
     },
   };
 
@@ -274,7 +298,8 @@
       return authReady.then(() => pick);
     },
     blobUrl(id) { const e = urls.get(id); return e ? e.u : ''; },
-    async signOut() { await sb.auth.signOut(); },
+    thumbUrl(id) { const e = urls.get(thumbOf(id)); return e ? e.u : ''; },
+    async signOut() { try { localStorage.removeItem(URLS); } catch (e) { /* nothing kept */ } await sb.auth.signOut(); },
     get userEmail() { return session && session.user ? session.user.email : ''; },
   };
 })();

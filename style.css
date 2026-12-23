@@ -462,7 +462,9 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 #lb{width:min(960px,96vw);background:var(--surface)}
 .lb-body{display:grid;grid-template-columns:1.5fr 1fr}
 .lb-img{background:#000;display:grid;place-items:center;min-height:240px;position:relative}
-.lb-img img{max-width:100%;max-height:78vh;display:block;object-fit:contain}
+.lb-img{grid-template-columns:minmax(0,1fr);--mh:78vh}
+.lb-img img{max-width:100%;max-height:var(--mh);display:block;object-fit:contain}
+.lb-img img.sized{width:min(100%,var(--w),calc(var(--mh)*var(--ar)));aspect-ratio:var(--ar);height:auto}
 .lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.88);color:#222;font-size:20px;cursor:pointer;transition:transform .2s}
 .lb-nav:hover{transform:translateY(-50%) scale(1.15)}
 .lb-nav.l{left:10px}.lb-nav.r{right:10px}
@@ -683,7 +685,7 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
   .stats{grid-template-columns:repeat(2,1fr)}
   .jar-block{grid-template-columns:1fr}
   .lb-body{grid-template-columns:1fr}
-  .lb-img img{max-height:44vh}
+  .lb-img{--mh:44vh}
   .row2{grid-template-columns:1fr}
   .status span{display:none}
   main{padding-top:76px}
