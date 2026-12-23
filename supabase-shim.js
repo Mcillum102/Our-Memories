@@ -40,7 +40,7 @@
     el.hidden = true;
     el.innerHTML =
       '<form class="authbox" autocomplete="on">' +
-      '<div class="authlogo"><i></i><i></i></div>' +
+      '<img class="authlogo" src="icons/logo.svg" alt="" width="76" height="76">' +
       '<h2 id="auth-title">我们的回忆</h2>' +
       '<p id="auth-msg" class="authmsg">登录后才能看到内容</p>' +
       '<label>邮箱<input id="auth-email" type="email" autocomplete="username" required></label>' +
