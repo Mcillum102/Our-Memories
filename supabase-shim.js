@@ -1,9 +1,8 @@
 /* Supabase adapter.
-   app.js was written against three small APIs (db / assets / sample). This file
-   provides the same three on top of Supabase, so the app logic stays unchanged:
+   app.js was written against two small APIs (db / assets). This file
+   provides the same two on top of Supabase, so the app logic stays unchanged:
      use('db')      -> collection(name).add / onSnapshot, doc('col/id').set / update / delete / onSnapshot
      use('assets')  -> upload(blob) -> {id}, delete(id)
-     use('sample')  -> sample(prompt, {images, webSearch}) -> {text}   (via the claude-proxy Edge Function)
    It also owns the sign-in screen: nothing loads until a member is signed in. */
 (function () {
   'use strict';
@@ -266,36 +265,10 @@
     },
   };
 
-  /* ---------- sample: Claude through the Edge Function ---------- */
-  const toB64 = (blob) => new Promise((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => res(String(r.result).split(',')[1] || '');
-    r.onerror = () => rej(r.error);
-    r.readAsDataURL(blob);
-  });
-  async function sample(prompt, opts) {
-    opts = opts || {};
-    const images = [];
-    for (const b of opts.images || []) images.push({ media_type: b.type || 'image/jpeg', data: await toB64(b) });
-    const { data, error } = await sb.functions.invoke('claude-proxy', {
-      body: { prompt, images, webSearch: !!opts.webSearch },
-    });
-    if (error) {
-      let code = 'error', status = error.context && error.context.status;
-      try { const j = await error.context.json(); code = j.error || code; } catch (e) { /* not json */ }
-      const x = new Error('claude-proxy ' + code);
-      x.code = code === 'no_key' ? 'no_key' : status === 429 || code === 'rate_limited' ? 'rate_limited' : code === 'forbidden' ? 'not_granted' : code;
-      throw x;
-    }
-    if (!data || typeof data.text !== 'string') throw new Error('empty reply');
-    return { text: data.text };
-  }
-  sample.limits = async () => ({ images: true });
-
   /* ---------- public surface (same shape the app expects) ---------- */
   window.claude = {
     use(name) {
-      const pick = name === 'db' ? db : name === 'assets' ? assets : name === 'sample' ? sample : null;
+      const pick = name === 'db' ? db : name === 'assets' ? assets : null;
       return authReady.then(() => pick);
     },
     blobUrl(id) { const e = urls.get(id); return e ? e.u : ''; },

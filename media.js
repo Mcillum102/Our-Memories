@@ -1,7 +1,7 @@
 /* 听的歌（歌单 + 唱片机）和 看的剧（海报墙）。这两类不记日期地点，也不和相册联动。
    歌曲是 YouTube 嵌入播放（整首）。搜歌用 YouTube Data API（和地图同一个 Google key），
    没开通时直接粘 YouTube 链接也能加。播放器必须看得见（YouTube 的规定）。
-   海报来自 Bangumi 和中文维基百科（都不用账号和 key）；在“设置”里填了 TMDB key（存在数据库里，不进仓库）就改用 TMDB。也能自己传图。 */
+   海报来自 Bangumi 和中文维基百科（都不用账号和 key），也能自己传图。 */
 window.Media=function(A){
   const {S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,CUR_YEAR,whoName,noteRows}=A;
 
@@ -66,7 +66,7 @@ window.Media=function(A){
         onkeydown:e=>{if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open();}}},
       h('div',{class:'pl-sleeve'},h('span',{class:'pl-disc'}),
         h('span',{class:'pl-cover'+(arts.length===4?' four':'')},arts.length?arts.slice(0,arts.length===4?4:1).map(a=>h('img',{src:a,alt:'',loading:'lazy'})):'♪')),
-      h('div',{class:'pl-text'},h('h3',{},it.title||'（未命名）',it.sample?h('span',{class:'tag',style:'margin-left:8px'},'示例'):null),
+      h('div',{class:'pl-text'},h('h3',{},it.title||'（未命名）'),
         noteRows(it),
         h('div',{class:'meta'},h('span',{},songs.length+' 首'),h('span',{class:'pl-go'},songs.length?'▶ 打开唱片机':'去加歌 →'))),
       h('button',{class:'btn small edit',type:'button','aria-label':'编辑',onclick:e=>{e.stopPropagation();editList(it);}},'编辑'));
@@ -97,7 +97,7 @@ window.Media=function(A){
     const src=posterSrc(it),line=subLine(it);
     const el=h('button',{class:'poster',type:'button','data-id':it.id,onclick:()=>{if(!el._moved) A.grow(el.querySelector('img'),()=>openShow(it.id),()=>$('#sv-body .sv-poster'));}},
       h('span',{class:'poster-img'},src?h('img',{src,alt:'',loading:'lazy',draggable:'false'}):h('span',{},it.title||'（未命名）')),
-      h('b',{},it.title||'（未命名）',it.sample?h('span',{class:'tag',style:'margin-left:6px'},'示例'):null),
+      h('b',{},it.title||'（未命名）'),
       line?h('small',{},line):null,badge(it));
     draggable(el);
     return el;
@@ -335,7 +335,6 @@ window.Media=function(A){
   /* ---------- 共用的保存 ---------- */
   async function save(it,category,data){
     const full={category,date:'',createdAt:it?it.createdAt||Date.now():Date.now(),year:it?A.yearOf(it):(S.view==='recap'?S.recapYear:CUR_YEAR),...data};
-    if(it&&it.sample) full.sample=true;
     if(it&&it.order!=null) full.order=it.order;
     let id=it&&it.id;
     const ok=await run(async()=>{
@@ -416,13 +415,12 @@ window.Media=function(A){
   });
 
   /* ---------- 看的剧 ---------- */
-  const tmdbKey=()=>(S.settings.tmdbKey||'').trim();
   async function searchBangumi(q){ /* no account or key needed; types: 6 = live action, 2 = animation */
     const r=await fetch('https://api.bgm.tv/v0/search/subjects?limit=12',{method:'POST',headers:{'content-type':'application/json'},
       body:JSON.stringify({keyword:q,filter:{type:[6,2]}})});
     if(!r.ok) throw oops('海报网站暂时连不上，过一会儿再试，或者自己上传一张。');
     return ((await r.json()).data||[]).filter(x=>!x.nsfw&&x.images&&x.images.common).slice(0,8).map(x=>({
-      tmdbId:null,title:x.name_cn||x.name||'',sub:[String(x.date||'').slice(0,4),x.platform].filter(Boolean).join(' · '),
+      title:x.name_cn||x.name||'',sub:[String(x.date||'').slice(0,4),x.platform].filter(Boolean).join(' · '),
       type:/电影|剧场版/.test(x.platform||'')?'movie':/综艺/.test(x.platform||'')?'variety':'tv',
       poster:x.images.common,overview:String(x.summary||'').slice(0,400),url:'https://bgm.tv/subject/'+x.id}));
   }
@@ -436,13 +434,13 @@ window.Media=function(A){
       if(!p.thumbnail) return false;
       const d=p.description||'';
       return d?SHOW.test(d)&&!/演员|演員/.test(d):/是[^。]{0,60}?(剧|劇|电影|電影|动画|動畫|综艺|綜藝)/.test(p.extract||'');
-    }).map(p=>({tmdbId:null,title:((p.varianttitles||{})['zh-cn']||p.title).replace(/\s*[（(][^（()）]*[)）]$/,''),
+    }).map(p=>({title:((p.varianttitles||{})['zh-cn']||p.title).replace(/\s*[（(][^（()）]*[)）]$/,''),
       sub:(/\d{4}/.exec(p.description||p.extract||'')||[])[0]||'',
       type:/综艺|綜藝|真人秀/.test(p.description||'')?'variety':/电影|電影/.test(p.description||'')?'movie':'tv',
       poster:p.thumbnail.source,overview:(p.extract||'').slice(0,400),url:'https://zh.wikipedia.org/wiki/'+encodeURIComponent(p.title)}));
   }
-  /* without a TMDB key: ask both, and when some titles match what was typed, drop the loose guesses */
-  async function searchOpen(q){
+  /* ask both, and when some titles match what was typed, drop the loose guesses */
+  async function searchShows(q){
     const res=await Promise.allSettled([searchBangumi(q),searchWiki(q)]);
     if(res.every(x=>x.status==='rejected')) throw res[0].reason;
     const [bgm,wiki]=res.map(x=>x.value||[]);
@@ -450,19 +448,6 @@ window.Media=function(A){
     for(const b of bgm) if(!b.overview){const w=wiki.find(x=>key(x.title)===key(b.title));if(w) b.overview=w.overview;} /* Bangumi often has no intro for new Chinese dramas */
     const hits=[...bgm.filter(hit),...wiki.filter(x=>hit(x)&&!bgm.some(b=>key(b.title)===key(x.title)))];
     return (hits.length?hits:[...bgm,...wiki]).slice(0,8);
-  }
-  async function searchShows(q){
-    if(!tmdbKey()) return searchOpen(q);
-    const key=tmdbKey(),token=key.startsWith('eyJ'); /* v4 read token 或 v3 key 都行 */
-    const r=await fetch('https://api.themoviedb.org/3/search/multi?language=zh-CN&include_adult=false&query='+encodeURIComponent(q)+(token?'':'&api_key='+encodeURIComponent(key)),
-      token?{headers:{Authorization:'Bearer '+key}}:undefined);
-    if(!r.ok){const e=new Error('tmdb '+r.status);if(r.status===401) e.userText='TMDB key 不对，去首页“设置”里检查一下。';throw e;}
-    const d=await r.json();
-    return (d.results||[]).filter(x=>(x.media_type==='tv'||x.media_type==='movie')&&x.poster_path).slice(0,8).map(x=>{
-      const year=String(x.first_air_date||x.release_date||'').slice(0,4);
-      return {tmdbId:x.id,title:x.name||x.title||'',sub:year,type:x.media_type==='movie'?'movie':'tv',
-        poster:'https://image.tmdb.org/t/p/w500'+x.poster_path,overview:x.overview||'',url:'https://www.themoviedb.org/'+x.media_type+'/'+x.id};
-    });
   }
   const E={it:null,cat:'',pick:{},status:'',busy:false};
   function drawChips(){
@@ -480,14 +465,14 @@ window.Media=function(A){
   const resetShowSearch=liveSearch($('#sh-q'),$('#sh-found'),searchShows,list=>{
     $('#sh-found').replaceChildren(h('div',{class:'sh-grid'},list.map(x=>h('button',{type:'button',class:'poster',onclick:()=>{
         E.pick={...x,posterId:null};$('#sh-title').value=x.title;
-        if(!$('#sh-url').value.trim()||/themoviedb\.org|bgm\.tv|wikipedia\.org/.test($('#sh-url').value)) $('#sh-url').value=x.url;
+        if(!$('#sh-url').value.trim()||/bgm\.tv|wikipedia\.org/.test($('#sh-url').value)) $('#sh-url').value=x.url;
         resetShowSearch();drawPoster();drawChips();}},
       h('span',{class:'poster-img'},h('img',{src:x.poster,alt:'',loading:'lazy'})),h('b',{},x.title),h('small',{},subLine(x))))),
-      h('p',{class:'muted md-note'},tmdbKey()?'This product uses the TMDB API but is not endorsed or certified by TMDB.':'海报和简介来自 Bangumi 番组计划、维基百科'));
+      h('p',{class:'muted md-note'},'海报和简介来自 Bangumi 番组计划、维基百科'));
   },400);
   function editShow(it,category){
     E.it=it||null;E.cat=it?it.category:category;
-    E.pick=it?{poster:it.poster||'',posterId:it.posterId||null,sub:it.sub||'',overview:it.overview||'',tmdbId:it.tmdbId||null,type:typeOf(it)}:{type:F.type};
+    E.pick=it?{poster:it.poster||'',posterId:it.posterId||null,sub:it.sub||'',overview:it.overview||'',type:typeOf(it)}:{type:F.type};
     E.status=it?it.status||'':F.status==='none'?'':F.status; /* a new one starts as what is being looked at */
     $('#sh-h').textContent=it?'编辑':'添加剧 / 电影 / 综艺';
     $('#sh-title').value=it?it.title||'':'';$('#sh-note').value=it?it.note||'':'';$('#sh-note2').value=it?it.note2||'':'';$('#sh-url').value=it?it.url||'':'';
@@ -512,7 +497,7 @@ window.Media=function(A){
     try{
       const old=E.it&&E.it.posterId;
       if(await save(E.it,E.cat,{title,note:$('#sh-note').value.trim(),note2:$('#sh-note2').value.trim(),url,poster:E.pick.poster||'',posterId:E.pick.posterId||null,
-          sub:E.pick.sub||'',overview:E.pick.overview||'',tmdbId:E.pick.tmdbId||null,type:E.pick.type||'',status:E.status})){
+          sub:E.pick.sub||'',overview:E.pick.overview||'',type:E.pick.type||'',status:E.status})){
         if(old&&old!==E.pick.posterId&&S.assets) S.assets.delete(old).catch(e=>console.error(e));
         if(!E.it&&!matches({type:E.pick.type,sub:E.pick.sub,status:E.status})){F.type=F.status='';A.changed();} /* never hide what was just added */
         $('#showDlg').close();if($('#showView').open) drawShow();
@@ -534,12 +519,12 @@ window.Media=function(A){
       subLine(it)?h('div',{class:'muted'},subLine(it)):null,badge(it),
       ...noteRows(it,'mem-note'),
       it.overview?h('p',{class:'muted sv-over'},it.overview):null,
-      safeUrl(it.url)?ext(it.url,/themoviedb\.org/.test(it.url)?'在 TMDB 看详情 ↗':/bgm\.tv/.test(it.url)?'在 Bangumi 看详情 ↗':/wikipedia\.org/.test(it.url)?'在维基百科看详情 ↗':'打开链接 ↗'):null].filter(Boolean));
+      safeUrl(it.url)?ext(it.url,/bgm\.tv/.test(it.url)?'在 Bangumi 看详情 ↗':/wikipedia\.org/.test(it.url)?'在维基百科看详情 ↗':'打开链接 ↗'):null].filter(Boolean));
   }
   /* an entry saved without an intro gets it from Wikipedia the first time it is opened (same title only) */
   const tried=new Set();
   async function fillIntro(it){
-    if(!it||it.overview||it.sample||!it.url||tried.has(it.id)) return;tried.add(it.id);
+    if(!it||it.overview||!it.url||tried.has(it.id)) return;tried.add(it.id);
     try{
       const same=t=>String(t).toLowerCase().replace(/[\s:：·]/g,'');
       const w=(await searchWiki(it.title)).find(x=>same(x.title)===same(it.title));

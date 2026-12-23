@@ -277,12 +277,6 @@
   </div>
 </div></dialog>
 
-<dialog id="catDlg"><div class="dlg">
-  <h3>改分类名字</h3>
-  <label>名字<input id="cat-name" maxlength="12"></label>
-  <div class="dlg-actions"><span class="grow"></span><button class="btn" id="cat-cancel">取消</button><button class="btn primary" id="cat-save">保存</button></div>
-</div></dialog>
-
 <dialog id="tagDlg"><div class="dlg">
   <h3 id="tag-h">挑照片</h3>
   <div class="pick-grid" id="tag-grid"></div>
@@ -328,7 +322,10 @@
   <label>备注框上的称呼（第一个）<input id="site-namea" maxlength="12" placeholder="他"></label>
   <label>备注框上的称呼（第二个）<input id="site-nameb" maxlength="12" placeholder="她"></label>
   <label>Google API key（地图、搜 YouTube 歌曲要用）<input id="site-gmaps" type="password" autocomplete="off" spellcheck="false"></label>
-  <label>TMDB API key（可不填；不填也能搜海报）<input id="site-tmdb" type="password" autocomplete="off" spellcheck="false"></label>
+  <div class="site-cats"><span>回顾里的分类名字（空着就用原来的）</span>
+    <label><input id="site-cat-0" maxlength="12" placeholder="我们的经历"></label><label><input id="site-cat-1" maxlength="12" placeholder="吃的东西"></label>
+    <label><input id="site-cat-2" maxlength="12" placeholder="听的歌"></label><label><input id="site-cat-3" maxlength="12" placeholder="看的剧"></label>
+    <label><input id="site-cat-4" maxlength="12" placeholder="纪念日"></label></div>
   <p class="muted" id="site-used" style="margin:0;font-size:12px"></p>
   <p class="muted" style="margin:0;font-size:12px"><span id="site-who"></span> <button class="edit-link" id="site-logout" type="button">退出登录</button></p>
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="site-cancel">取消</button><button class="btn primary" id="site-save">保存</button></div>
@@ -370,10 +367,8 @@
 <div class="toast" id="toast" role="status"></div>
 <div id="dropzone" popover="manual"><div id="dropzone-text"></div></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="themes.js"></script>
 <script src="fx.js"></script>
-<script src="scene3d.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="supabase-shim.js"></script>
@@ -381,6 +376,7 @@
 <script src="controls.js"></script>
 <script src="media.js"></script>
 <script src="story.js"></script>
+<script src="gift.js"></script>
 <script src="app.js"></script>
 
 

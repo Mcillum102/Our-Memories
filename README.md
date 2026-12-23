@@ -3,11 +3,11 @@
 两个人的私有回忆网站：相册、问答、Recap、小角落，带节日和四季主题。
 
 - 前端：纯静态页面（没有构建步骤），部署在 Vercel
-- 后端：Supabase（Postgres + Storage 存照片 + Auth 登录 + Edge Function）
-- 记账功能已经搬到 LifeOS（pantry-chef）。完整的旧代码保留在 `ledger-archive` 分支里。
-- Edge Function `claude-proxy`（调 Claude API）还部署着，但网页现在不再调用它，不需要设置密钥
+- 后端：Supabase（Postgres + Storage 存照片 + Auth 登录）
+- 记账功能已经搬到 LifeOS（pantry-chef）。完整的旧代码保留在 `ledger-archive` 分支里，`ledger` 表已删（`003_drop_ledger.sql`）。
+- 以前调 Claude API 的 Edge Function `claude-proxy` 已经停用：现在部署的只是一个返回 410 的空壳，可以在 Supabase 控制台 → Edge Functions 里直接删掉
 
-Supabase 项目已经建好（`jhyuixdkhpaqrmsosnde`），表、权限、照片 bucket 和 Edge Function 都已部署。
+Supabase 项目已经建好（`jhyuixdkhpaqrmsosnde`），表、权限和照片 bucket 都已部署。
 `config.js` 里的 URL 和 publishable key 是公开的，可以提交；数据靠「登录 + 成员名单 + 行级权限」保护。
 
 下面四步：前三步登录，第四步上线。
@@ -30,7 +30,7 @@ SQL Editor 里运行（换成你们的两个邮箱）：
 insert into public.members (email) values ('你的邮箱'), ('她的邮箱');
 ```
 
-只有名单里的邮箱能读写数据、上传照片、调用 Claude。
+只有名单里的邮箱能读写数据、上传照片。
 
 ## 4. 部署到 Vercel
 
@@ -47,10 +47,11 @@ Vercel → Add New → Project → 导入这个仓库。Framework Preset 选 **O
 | --- | --- |
 | `index.html` `style.css` | 页面和样式 |
 | `app.js` | 所有功能逻辑 |
-| `themes.js` `fx.js` `scene3d.js` | 主题、动效、3D 场景（Three.js） |
+| `themes.js` `fx.js` `scene3d.js` | 主题、动效、3D 场景（Three.js，只在首页需要时才加载） |
+| `gift.js` | 首页的圣诞刮刮乐（内容和刮开进度存在数据库 `settings` 表的 `gift` 那一行，不在仓库里） |
 | `supabase-shim.js` | 登录页，以及把数据库 / 照片接到 Supabase |
 | `config.js` | Supabase 地址和 publishable key |
 | `supabase/migrations/001_init.sql` | 表、权限、实时同步、照片 bucket |
 | `supabase/migrations/002_heartbeat.sql` | 防暂停用的一行小表 |
+| `supabase/migrations/003_drop_ledger.sql` | 删掉搬走了的记账表 |
 | `api/keepalive.js` | 每天自动跑 4 次（时间在 `vercel.json` 的 `schedules`），避免 Supabase 免费项目因为没人用被暂停 |
-| `supabase/functions/claude-proxy/` | 调 Claude API 的 Edge Function |

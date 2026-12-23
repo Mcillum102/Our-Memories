@@ -45,7 +45,7 @@ const CUR_YEAR=new Date().getFullYear();
 const LOOK_BACK=new Date().getMonth()===0?CUR_YEAR-1:CUR_YEAR;
 const DEFAULT_CATS=['我们的经历','吃的东西','听的歌','看的剧','纪念日'];
 const MC_SECONDS=60;
-const S={db:null,assets:null,sample:null,sampleImg:false,dbState:'connecting',photos:[],items:[],quiz:[],notes:[],thoughts:[],wishes:[],settings:{},loaded:{},
+const S={db:null,assets:null,dbState:'connecting',photos:[],items:[],quiz:[],notes:[],thoughts:[],wishes:[],settings:{},loaded:{},
   view:'home',albumItem:null,albumYear:'all',albumMode:'wall',recapYear:CUR_YEAR,recapMonth:null,slow:false,uploading:'',sel:null,
   theme:'day',themeMode:Pref.get('theme','auto'),fxOn:Pref.get('fx',!REDUCE)};
 
@@ -283,30 +283,6 @@ function renderHeader(){
 }
 
 /* ---------- polaroids ---------- */
-function dragify(el,onTap){
-  let id=null,sx=0,sy=0,ox=0,oy=0,moved=false;
-  el.addEventListener('pointerdown',e=>{
-    if(e.button) return;
-    id=e.pointerId;sx=e.clientX;sy=e.clientY;moved=false;
-    try{el.setPointerCapture(id);}catch(_){}
-    el.classList.add('drag');
-  });
-  el.addEventListener('pointermove',e=>{
-    if(id==null||e.pointerId!==id) return;
-    const dx=e.clientX-sx,dy=e.clientY-sy;
-    if(Math.abs(dx)+Math.abs(dy)>6) moved=true;
-    if(moved){el.style.setProperty('--tx',(ox+dx)+'px');el.style.setProperty('--ty',(oy+dy)+'px');}
-  });
-  function end(e,cancel){
-    if(id==null||e.pointerId!==id) return;
-    const dx=e.clientX-sx,dy=e.clientY-sy;
-    if(moved){ox+=dx;oy+=dy;}
-    el.classList.remove('drag');id=null;
-    if(!moved&&!cancel) onTap();
-  }
-  el.addEventListener('pointerup',e=>end(e,false));
-  el.addEventListener('pointercancel',e=>end(e,true));
-}
 function photoTag(p){
   const tags=tagsOf(p);if(!tags.length) return null;
   const first=S.view==='album'&&tags.includes(S.albumItem)?S.albumItem:tags[0];
@@ -326,25 +302,9 @@ function polaroid(p,list,opts){
   if(opts.pick){
     const paint=()=>{const on=opts.pick.has(p.id);el.classList.toggle('sel',on);el.setAttribute('aria-pressed',String(on));};
     paint();el.addEventListener('click',()=>{if(opts.pick.has(p.id))opts.pick.delete(p.id);else opts.pick.add(p.id);paint();drawSelBar();});
-  }else if(opts.drag) dragify(el,()=>zoomLB(el,p.id,list));
-  else el.addEventListener('click',()=>zoomLB(el,p.id,list));
+  }else el.addEventListener('click',()=>zoomLB(el,p.id,list));
   return el;
 }
-function layoutWall(wall,list){
-  const w=wall.clientWidth||Math.min(1060,window.innerWidth-40);
-  const cell=w<560?150:205,cols=Math.max(2,Math.floor(w/cell)),colW=w/cols;
-  const pw=Math.min(cell-24,colW-18),rowH=pw+86;
-  const rows=Math.ceil(list.length/cols);
-  wall.style.height=(rows*rowH+30)+'px';
-  [...wall.children].forEach((el,i)=>{
-    const c=i%cols,r=Math.floor(i/cols),hs=hash(list[i].id);
-    const jx=(((hs%21)-10)/10)*(colW-pw)*.45,jy=((((hs>>5)%21)-10)/10)*14;
-    el.style.width=pw+'px';
-    el.style.left=(c*colW+(colW-pw)/2+jx)+'px';
-    el.style.top=(r*rowH+14+jy)+'px';
-  });
-}
-
 /* ---------- home ---------- */
 const JAR_SVG=`<svg viewBox="0 0 200 250" aria-hidden="true">
 <defs><linearGradient id="jg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset=".5" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity=".35"/></linearGradient></defs>
@@ -361,6 +321,23 @@ const JAR_SVG=`<svg viewBox="0 0 200 250" aria-hidden="true">
 <text x="100" y="215" text-anchor="middle" font-family="Ma Shan Zheng,KaiTi,cursive" font-size="20" fill="#5a4a3a">回忆</text>
 </svg>`;
 
+/* the 3D hero (three.js, about 600 KB) is fetched only once the home page is shown; the drawn scene stands in until then */
+let s3d=null;
+function need3D(){
+  const add=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.append(s);});
+  return s3d||(s3d=add('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js').then(()=>add('scene3d.js')).then(()=>{if(window.Scene3D) Scene3D.setAnimate(S.fxOn);}));
+}
+function mount3D(scene,k,now){
+  const go=fresh=>{
+    if(!scene.isConnected||!window.Scene3D) return;
+    const urls=sortedPhotos().slice(0,3).map(p=>thumbUrl(p.assetId)).filter(Boolean);
+    if(!Scene3D.mount(scene,k,{year:now.getMonth()===11?CUR_YEAR+1:CUR_YEAR,photos:urls})){scene.classList.remove('pre3d');return;}
+    scene.append(h('div',{class:'scene-hint'},'拖一拖，转一转'));
+    if(fresh){scene.classList.add('x3d');setTimeout(()=>scene.classList.remove('x3d'),900);} /* the drawing fades into the 3D one */
+  };
+  if(window.Scene3D) go(false);
+  else need3D().then(()=>go(true),()=>scene.classList.remove('pre3d'));
+}
 /* still on its way from the cloud: show a placeholder, not an empty page or a 0 */
 const waiting=k=>S.dbState==='connecting'||(S.dbState==='ok'&&!S.loaded[k]);
 function statEl(n,label,k){return h('div',{class:'stat tilt rv'},waiting(k||'items')?h('b',{class:'wait'},'…'):h('b',{'data-n':n},0),h('span',{},label));}
@@ -377,10 +354,7 @@ function renderHome(anim){
   const scene=h('div',{class:'scene'});
   const now=new Date();
   scene.innerHTML=(T.SCENES[k]||T.SCENES.day).replace('{{YEAR}}',String(now.getMonth()===11?CUR_YEAR+1:CUR_YEAR));
-  if(window.Scene3D&&Scene3D.mount){
-    const urls=sortedPhotos().slice(0,3).map(p=>thumbUrl(p.assetId)).filter(Boolean);
-    if(Scene3D.mount(scene,k,{year:now.getMonth()===11?CUR_YEAR+1:CUR_YEAR,photos:urls})) scene.append(h('div',{class:'scene-hint'},'拖一拖，转一转'));
-  }
+  scene.classList.add('pre3d');mount3D(scene,k,now); /* pre3d: already the size of the 3D scene, so nothing moves when it arrives */
   let sinceEl=null;const sd=S.settings.since;
   if(sd&&/^\d{4}-\d{2}-\d{2}$/.test(sd)){
     const days=T.diffDays(T.parse(sd),now)+1;
@@ -388,12 +362,15 @@ function renderHome(anim){
     if(sinceEl) sinceEl.dataset.days=days;
   }
   const cd=T.countdownText(k,now);
+  const big=h('h1',{},[...title].map((ch,i)=>h('span',{class:'ch',style:'--i:'+i},ch===' '?'\u00a0':ch)));
+  gift().secret(big); /* long-press the title: the scratch card's editor */
   const hero=h('div',{class:'hero'},
     h('div',{},
       h('div',{class:'eyebrow'},eyebrow),
-      h('h1',{},[...title].map((ch,i)=>h('span',{class:'ch',style:'--i:'+i},ch===' '?'\u00a0':ch))),
+      big,
       h('p',{class:'sub'},sub),
       h('div',{},sinceEl,cd?h('span',{class:'countdown'},cd):null),
+      gift().entry(),
       h('div',{class:'actions'},
         h('a',{class:'btn primary big',href:'#album'},'添加照片'),
         h('button',{class:'btn big',type:'button',onclick:()=>openItem(null,null)},'写一条回忆'),
@@ -408,8 +385,9 @@ function renderHome(anim){
   hero.addEventListener('pointerleave',()=>{const sv=scene.firstElementChild;if(sv)sv.style.transform='';});
 
   // --- stats ---
-  const yrs=years().filter(y=>S.photos.some(p=>yearOf(p)===y)||S.items.some(i=>inYear(i,y))).length;
-  v.append(h('div',{class:'stats'},statEl(S.photos.length,'张照片','photos'),statEl(real(S.items).length,'条回忆'),statEl(S.notes.length+S.wishes.length,'张纸条和心愿','notes'),statEl(yrs,'个年份')));
+  /* a number shows only once it says something: no 0 notes, no "1 个年份" */
+  const yrs=years().filter(y=>S.photos.some(p=>yearOf(p)===y)||S.items.some(i=>inYear(i,y))).length,nw=S.notes.length+S.wishes.length;
+  v.append(h('div',{class:'stats'},statEl(S.photos.length,'张照片','photos'),statEl(real(S.items).length,'条回忆'),nw?statEl(nw,'张纸条和心愿','notes'):null,yrs>1?statEl(yrs,'个年份'):null));
 
   // --- jar ---
   const out=h('div',{class:'jar-out',id:'jar-out'},h('div',{class:'muted',style:'text-align:center'},'抽出来的回忆会出现在这里'));
@@ -431,19 +409,6 @@ function renderHome(anim){
     v.append(h('div',{class:'block rv'},h('div',{class:'block-h'},h('h2',{},'照片转盘'),h('span',{class:'muted',style:'font-size:14px'},'左右拖动旋转，点一张放大')),ring));
   }
 
-  // --- wall ---
-  if(photos.length){
-    const recent=[...S.photos].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,8);
-    const wall=h('div',{class:'wall'});
-    recent.forEach((p,i)=>{
-      const el=polaroid(p,photos,{sq:true,drag:true,cls:'wallpol'});
-      el.style.zIndex=String(i+1);wall.append(el);
-    });
-    v.append(h('div',{class:'block rv'},
-      h('div',{class:'block-h'},h('h2',{},'照片墙'),h('span',{class:'muted',style:'font-size:14px'},'可以拖着玩，点一下放大'),h('span',{class:'grow'}),h('a',{href:'#album',class:'btn small'},'去相册 →')),wall));
-    requestAnimationFrame(()=>layoutWall(wall,recent));
-  }
-
   // --- recap card ---
   const yr=real(S.items).filter(i=>inYear(i,CUR_YEAR));
   v.append(h('div',{class:'block rv'},h('div',{class:'block-h'},h('h2',{},'今年的回顾')),
@@ -453,12 +418,6 @@ function renderHome(anim){
       h('div',{class:'yc-actions'},
         h('button',{class:'btn primary',type:'button',onclick:e=>openStory(CUR_YEAR,null,e)},'播放'),
         h('a',{class:'btn',href:'#recap'},'看详情')))));
-
-  const anySample=S.items.some(i=>i.sample)||S.quiz.some(q=>q.sample)||S.notes.some(n=>n.sample)||S.wishes.some(w=>w.sample);
-  const nothing=!S.photos.length&&!S.items.length&&!S.quiz.length&&!S.notes.length&&!S.wishes.length;
-  if(nothing&&S.db) v.append(h('div',{class:'empty rv'},h('div',{},'这里现在还是空的。可以先载入一点示例内容，看看每个板块长什么样（示例随时能一键清掉）。'),
-    h('button',{class:'btn',type:'button',onclick:loadSamples},'载入示例内容')));
-  else if(anySample) v.append(h('div',{class:'block'},h('button',{class:'btn small',type:'button',onclick:clearSamples},'清除示例内容')));
 
   // count-ups
   $$('.stat b[data-n]',v).forEach(b=>{const n=+b.dataset.n;if(anim)countUp(b,n,1400);else b.textContent=n;});
@@ -552,7 +511,7 @@ document.addEventListener('pointermove',e=>{
 function renderAlbum(anim){
   const v=mount('v-album',anim);
   const all=sortedPhotos();
-  const tag=S.albumItem?itemById(S.albumItem):null;
+  const tag=S.albumItem?itemById(S.albumItem):null,tagRows=[];let nTags=0;
   if(S.albumItem&&!tag&&S.db&&!S.loaded.items){v.append(h('p',{class:'muted'},'加载中…'));return;}
   const ys=tag?[]:[...new Set(all.map(yearOf))].sort((a,b)=>b-a);
   if(!tag&&S.albumYear!=='all'&&!ys.includes(S.albumYear)) S.albumYear='all';
@@ -565,10 +524,10 @@ function renderAlbum(anim){
       kids.length?h('div',{class:'tagrow',style:'--sc:'+catColor(tag.category)},h('b',{},'里面有'),h('div',{class:'chips tagchips'},kids.map(k=>h('a',{class:'chip',href:'#album/'+k.id},'# '+k.title+' '+photosOf(k.id).length)))):'');
   }else{
     v.append(h('div',{class:'page-h'},h('h1',{},'相册')),h('p',{class:'muted',style:'margin:6px 0 0'},'每张都是宝丽来，点开可以写下它的故事。'));
-    const used=topOf(S.items).map(it=>({it,n:photosOf(it.id).length})).filter(x=>x.n);
-    photoCats().forEach(c=>{ /* one row per section, so food does not mix with the rest */
+    const used=topOf(S.items).map(it=>({it,n:photosOf(it.id).length})).filter(x=>x.n);nTags=used.length;
+    if(OPENED.has('album-tags')) photoCats().forEach(c=>{ /* one row per section, so food does not mix with the rest; folded away until asked for */
       const own=used.filter(x=>x.it.category===c);
-      if(own.length) v.append(h('div',{class:'tagrow',style:'--sc:'+catColor(c)},h('b',{},c),h('div',{class:'chips tagchips'},(OPENED.has('tags '+c)||own.length<=6?own:own.slice(0,5)).map(x=>h('a',{class:'chip',href:'#album/'+x.it.id},(isGroup(x.it)?'▣ ':'# ')+x.it.title+' '+x.n)),
+      if(own.length) tagRows.push(h('div',{class:'tagrow',style:'--sc:'+catColor(c)},h('b',{},c),h('div',{class:'chips tagchips'},(OPENED.has('tags '+c)||own.length<=6?own:own.slice(0,5)).map(x=>h('a',{class:'chip',href:'#album/'+x.it.id},(isGroup(x.it)?'▣ ':'# ')+x.it.title+' '+x.n)),
         own.length>6?h('button',{type:'button',class:'chip more',onclick:()=>{const k='tags '+c;if(OPENED.has(k)) OPENED.delete(k);else OPENED.add(k);renderAlbum(false);}},OPENED.has('tags '+c)?'收起':'还有 '+(own.length-5)+' 个'):null)));
     });
   }
@@ -579,14 +538,17 @@ function renderAlbum(anim){
     tag&&!isGroup(tag)&&all.length?h('button',{class:'btn',type:'button',onclick:()=>openTagPick(tag)},'从相册里挑'):null,
     list.length?h('button',{class:'btn',type:'button',onclick:()=>openShow(list)},'▶ 放映'):null,
     list.length?h('button',{class:'btn'+(S.sel?' primary':''),type:'button',onclick:()=>{S.sel=S.sel?null:new Set();renderAlbum(false);}},S.sel?'完成':'☑ 多选'):null,
+    nTags?h('button',{class:'btn'+(OPENED.has('album-tags')?' on':''),type:'button','aria-expanded':String(OPENED.has('album-tags')),id:'album-tags',
+      onclick:()=>{if(OPENED.has('album-tags')) OPENED.delete('album-tags');else OPENED.add('album-tags');renderAlbum(false);}},OPENED.has('album-tags')?'收起标签':'按标签看 · '+nTags):null,
     all.length?h('div',{class:'segmini'},
       h('button',{class:S.albumMode==='wall'?'on':'',type:'button',onclick:()=>{S.albumMode='wall';renderAlbum(false);}},'相册墙'),
       h('button',{class:S.albumMode==='tl'?'on':'',type:'button',onclick:()=>{S.albumMode='tl';renderAlbum(false);}},'时间轴')):null,
-    ys.length?h('div',{class:'chips'},
+    ys.length>1?h('div',{class:'chips'},
       h('button',{class:'chip'+(S.albumYear==='all'?' on':''),type:'button',onclick:()=>{S.albumYear='all';renderAlbum(false);}},'全部 '+all.length),
       ys.map(y=>h('button',{class:'chip'+(S.albumYear===y?' on':''),type:'button',onclick:()=>{S.albumYear=y;renderAlbum(false);}},y+' · '+all.filter(p=>yearOf(p)===y).length))):null,
     S.dbState==='ok'&&!S.assets?h('span',{class:'upload-note'},'上传照片需要编辑者权限'):null,
-    canUp?h('span',{class:'upload-note drag-hint'},'也可以把照片直接拖进来'):null));
+    canUp?h('span',{class:'upload-note drag-hint'},'也可以把照片直接拖进来'):null),
+    tagRows.length?h('div',{class:'album-tags'},tagRows):null);
   if(!list.length&&waiting('photos')){ /* same columns as the real album, blank polaroids */
     const n=wallCols();
     v.append(h('p',{class:'muted skel-note'},'正在从云端取照片…'),h('div',{class:'masonry skel','aria-hidden':'true'},[...Array(n)].map((_,c)=>h('div',{class:'mcol'},[0,1].map(r=>h('div',{class:'pol',style:'--rot:'+(((c+r)%3)-1)*1.5+'deg'},h('i',{style:'aspect-ratio:'+((c+r)%2?'3/4':'4/3')}),h('span',{class:'pcap'},'')))))));
@@ -1188,7 +1150,6 @@ function renderRecap(anim){
     if(list.length) folds.push(fold(grid,[y,S.recapMonth,c,bar?media().filterKey():''].join('|'),tile(kind==='show',kind==='music'?'＋ 做个歌单':'＋ 添加','','tile-add',add)));
     v.append(h('div',{class:'sec rv','data-cat':c,style:'--sc:'+catColor(c)},
       h('div',{class:'sec-h'},h('i'),h('h2',{},c),h('span',{class:'n'},(n?n+' 条':'')+(gs?' · '+gs+' 个合集':'')),h('span',{class:'grow'}),
-        h('button',{class:'btn small',type:'button',onclick:()=>openCat(c)},'改名'),
         !kind&&(isFood(c)||groupsIn(c).length)?h('button',{class:'btn small',type:'button',onclick:()=>openGroup(null,c)},'+ 合集'):null,
         h('button',{class:'btn small',type:'button',onclick:add},kind==='music'?'+ 歌单':'+ 添加')),
       bar,grid));
@@ -1306,7 +1267,7 @@ function itemCard(it){
   const el=h('div',{class:'card card-link tilt'+(cover?' food-card':''),role:'button',tabindex:'0','data-item':it.id,'aria-label':(it.title||'')+'：看详情',onclick:go,
       onkeydown:e=>{if(e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();go();}}},
     cover?h('img',{class:'food-cover',src:thumbUrl(cover.assetId),alt:'',loading:'lazy'}):null,
-    h('h3',{},it.title||'（未命名）',it.sample?h('span',{class:'tag',style:'margin-left:8px'},'示例'):null),
+    h('h3',{},it.title||'（未命名）'),
     noteRows(it),
     h('div',{class:'meta'},it.date?h('span',{},fmtDays(it)):null,placeLink(it)),
     h('div',{class:'thumbs'},front(it,ps).slice(cover?1:0,cover?4:3).map(p=>h('img',{src:thumbUrl(p.assetId),alt:'',loading:'lazy'})),
@@ -1316,11 +1277,11 @@ function itemCard(it){
 }
 
 /* activity detail popup */
-const MEM={id:null,sig:'',psig:'',pending:null,pick:null,mv:null,v:0}; /* pick: photo ids while choosing the five; mv: photo ids being moved between visits */
+const MEM={id:null,sig:'',psig:'',pending:null,pick:null,mv:null,v:0,addK:null}; /* pick: photo ids while choosing the five; mv: photo ids being moved between visits */
 function openMemory(id){
   const x=itemById(id);
   if(x&&kindOf(x.category)){media().open(id);return;}
-  MEM.id=id;MEM.sig=MEM.psig='';MEM.pick=null;MEM.mv=null;MEM.v=0;dayForm(false);drawMem();$('#memDlg .dlg').scrollTop=0;
+  MEM.id=id;MEM.sig=MEM.psig='';MEM.pick=null;MEM.mv=null;MEM.v=0;MEM.addK=null;dayForm(false);drawMem();$('#memDlg .dlg').scrollTop=0;
   if(itemById(id)&&!$('#memDlg').open){$('#memDlg').showModal();bkOpen('memDlg',()=>$('#memDlg').close());}
 }
 /* from a photo tag or the album: go to 回顾 and show that activity */
@@ -1366,7 +1327,7 @@ function drawMem(){
     $('#mem-where').replaceChildren(...[link&&!visitsOf(it).length?h('div',{class:'tagmeta'},link):null,hasMap(at)?mapFrame(at):null].filter(Boolean));
   }
   const ps=photosOf(it.id),pick=MEM.pick,own=(it.picks||[]).filter(id=>ps.some(p=>p.id===id));
-  const mv=MEM.mv,psig=JSON.stringify([kids.map(k=>[k.id,k.title,k.date,k.dates]),it.visits,ps.map(p=>p.id+blobUrl(p.assetId)+p.date+(p.place||'')),pick,own,mv]);
+  const mv=MEM.mv,psig=JSON.stringify([kids.map(k=>[k.id,k.title,k.date,k.dates]),it.visits,ps.map(p=>p.id+blobUrl(p.assetId)+p.date+(p.place||'')),pick,own,mv,MEM.addK]);
   if(psig!==MEM.psig||!$('#mem-photos').childElementCount){
     MEM.psig=psig;
     const tap=(p)=>{
@@ -1387,9 +1348,9 @@ function drawMem(){
     vis.forEach((v,k)=>parts.push(
       h('div',{class:'mem-visit'},h('b',{},'第 '+(k+1)+' 次'),h('span',{},fmtFull(v.date)),placeLink(v),
         mv?h('button',{type:'button',class:'btn small primary mem-moveto',disabled:!mv.length||mv.every(id=>each[k].some(p=>p.id===id))?true:null,onclick:()=>visitMove(it,k)},mv.length?'挪到第 '+(k+1)+' 次':'先选照片'):
-        pick||!S.photos.length?null:h('a',{href:'#',class:'edit-link',onclick:e=>{e.preventDefault();openTagPick(it,k);}},'从相册里挑'),v.note?h('p',{},v.note):null),
+        null,v.note?h('p',{},v.note):null),
       ...each[k].map(thumb),
-      ...(pick||mv?[]:[h('button',{type:'button',class:'fp-add mem-addto','aria-label':'给第 '+(k+1)+' 次加照片',onclick:()=>{MEM.to=k;$('#mem-file').click();}},'＋ 加照片')])));
+      ...(pick||mv?[]:addTiles(it,k))));
     if(vis.length&&rest.length) parts.push(h('div',{class:'mem-visit'},h('b',{},'其他日期')));
     $('#mem-add').hidden=vis.length>0||grp; /* each time has its own button, and so has a 合集 */
     $('#mem-move').hidden=grp||!!kindOf(it.category);
@@ -1407,6 +1368,15 @@ function drawMem(){
         h('button',{type:'button',class:'btn small',onclick:redo(null)},'取消'),h('button',{type:'button',class:'btn small primary',id:'mem-pick-save',onclick:savePicks},'保存')]:
       [h('button',{type:'button',class:'btn small',onclick:redo(own)},own.length?'换精选照片（已选 '+own.length+' 张）':'挑 '+PICKS+' 张做精选')]));
   }
+}
+/* one 「＋ 加照片」 for each time; it opens into 上传新照片 / 从相册里挑 (there used to be a link and a button for every time) */
+function addTiles(it,k){
+  const up=()=>{MEM.to=k;MEM.addK=null;$('#mem-file').click();},keep=fn=>()=>{const top=$('#memDlg .dlg').scrollTop;fn();$('#memDlg .dlg').scrollTop=top;};
+  if(MEM.addK!==k) return [h('button',{type:'button',class:'fp-add mem-addto','aria-label':'给第 '+(k+1)+' 次加照片',onclick:S.photos.length?keep(()=>{MEM.addK=k;drawMem();}):up},'＋ 加照片')];
+  return [h('div',{class:'mem-add-pick',role:'group','aria-label':'给第 '+(k+1)+' 次加照片'},
+    h('button',{type:'button',onclick:up},'上传新照片'),
+    h('button',{type:'button',onclick:()=>{MEM.addK=null;openTagPick(it,k);}},'从相册里挑'),
+    h('button',{type:'button',class:'x','aria-label':'收起',onclick:keep(()=>{MEM.addK=null;drawMem();})},'×'))];
 }
 /* photos chosen in the detail window go to another time (第几次): its date and place */
 async function visitMove(it,k){
@@ -1499,28 +1469,6 @@ $('#mo-save').onclick=async()=>{
 $('#mem-add').onclick=()=>{const id=MEM.id;$('#memDlg').close();location.hash='#album/'+id;};
 $('#memDlg').addEventListener('click',e=>{if(e.target===$('#memDlg')) $('#memDlg').close();});
 for(const id of ['#lb','#itemDlg']) $(id).addEventListener('close',()=>{if($('#memDlg').open) drawMem();});
-
-/* rename a section */
-let CAT=null;
-function openCat(name){CAT=name;$('#cat-name').value=name;$('#catDlg').showModal();}
-$('#cat-cancel').onclick=()=>$('#catDlg').close();
-$('#cat-save').onclick=async()=>{
-  const old=CAT,name=$('#cat-name').value.trim();
-  if(!name){need($('#cat-name'),'名字不能空着');return;}
-  if(name===old){$('#catDlg').close();return;}
-  if(cats().includes(name)){toast('已经有叫这个名字的分类了');return;}
-  const ren={...(S.settings.catNames||{})};
-  let custom=[...(S.settings.cats||[])];
-  const base=DEFAULT_CATS.find(d=>(ren[d]||d)===old);
-  if(base) ren[base]=name;
-  else custom=custom.includes(old)?custom.map(x=>x===old?name:x):[...custom,name];
-  const moving=S.items.filter(i=>i.category===old);
-  const ok=await run(async()=>{
-    await S.db.doc('settings/site').set({...S.settings,catNames:ren,cats:custom});
-    for(const it of moving) await S.db.doc('items/'+it.id).update({category:name});
-  },'已改名');
-  if(ok) $('#catDlg').close();
-};
 
 /* location: Google Places suggestions, using the Maps key saved in site settings
    (it lives in the database, never in this public repo) */
@@ -1842,7 +1790,6 @@ $('#it-save').onclick=async()=>{
     if(list.length>1||list[0].note){for(const k of ['place','placeId','lat','lng','dates']) delete data[k];Object.assign(data,dateFields(clean.map(v=>v.date)),{place:'',visits:clean});}
   }
   if(CAL.many&&!CAL.days.size){need($('#it-cal'),'在日历上点一下日期');return;}
-  if(IT&&IT.sample) data.sample=true;
   if(IT&&IT.picks) data.picks=IT.picks;
   const food=photoFirst(category),files=food?FP.list.filter(x=>x.file).map(x=>x.file):[],ids=food?FP.list.filter(x=>x.id).map(x=>x.id):[];
   if(food&&!IT&&!files.length&&!ids.length){need($('#it-photos'),isFood(category)?'吃的东西要先加一张照片':'先加一张照片');return;}
@@ -1930,7 +1877,7 @@ function noteEl(n,i){
   }
   return h('div',{class:'note rv',style:'--nc:'+col+';--rot:'+rot(n.id)+'deg;--d:'+(i%6)},
     h('p',{},n.text),
-    h('div',{class:'by'},n.by?'— '+n.by:'',n.sealUntil?h('span',{class:'tag'},'胶囊已开启'):null,n.sample?h('span',{class:'tag'},'示例'):null,del));
+    h('div',{class:'by'},n.by?'— '+n.by:'',n.sealUntil?h('span',{class:'tag'},'胶囊已开启'):null,del));
 }
 function wishEl(w){
   const box=h('button',{class:'box',type:'button','aria-label':w.done?'标为未完成':'标为完成'});
@@ -1942,7 +1889,7 @@ function wishEl(w){
   });
   const del=h('button',{class:'btn danger small',type:'button'},'删除');
   twoStep(del,()=>run(()=>S.db.doc('wishes/'+w.id).delete(),''));
-  return h('div',{class:'wish'+(w.done?' done':'')},box,h('span',{class:'t'},w.text,w.sample?h('span',{class:'tag',style:'margin-left:8px'},'示例'):null),
+  return h('div',{class:'wish'+(w.done?' done':'')},box,h('span',{class:'t'},w.text),
     w.done&&w.doneAt?h('span',{class:'d'},fmtDay(isoDate(new Date(w.doneAt)))):null,del);
 }
 function openNote(){
@@ -1998,7 +1945,7 @@ function drawGrid(v){
   v.append(h('p',{class:'muted',style:'margin:6px 0 0'},tx('quiz_subtitle')));
   if(!sets.length){
     v.append(h('div',{class:'empty',style:'margin-top:22px'},'还没有问答。把想考对方的生活瞬间做成题，一组题配一张封面。',
-      h('div',{},h('button',{class:'btn primary',type:'button',onclick:()=>openSet(null)},'新建第一组问答'),' ',S.db?h('button',{class:'btn',type:'button',onclick:loadSamples},'载入示例'):null)));
+      h('div',{},h('button',{class:'btn primary',type:'button',onclick:()=>openSet(null)},'新建第一组问答'))));
     return;
   }
   v.append(h('div',{class:'qgrid'},
@@ -2006,7 +1953,7 @@ function drawGrid(v){
       const n=setQuestions(s.id).length;
       return h('button',{class:'qset',type:'button',style:'--i:'+i,onclick:()=>{Q.open=s.id;Q.manage=false;drawQuiz();window.scrollTo({top:0});}},
         setCover(s),
-        h('div',{class:'qs-body'},h('div',{class:'qs-t'},s.title||'未命名'),h('div',{class:'qs-m'},n+' 题'+(s.sample?' · 示例':'')+(s.desc?' · '+s.desc:''))));
+        h('div',{class:'qs-body'},h('div',{class:'qs-t'},s.title||'未命名'),h('div',{class:'qs-m'},n+' 题'+(s.desc?' · '+s.desc:''))));
     }),
     h('button',{class:'qset qset-add',type:'button',onclick:()=>openSet(null)},'+ 新建问答')));
 }
@@ -2041,7 +1988,7 @@ function drawSet(v,set){
     twoStep(del,()=>run(()=>S.db.doc('quiz/'+q.id).delete(),'已删除'));
     return h('div',{class:'qrow'},
       h('div',{class:'muted',style:'width:22px'},i+1),
-      h('div',{class:'t'},h('div',{},h('span',{class:'qtype'},typeLabel(q)),q.q,q.sample?h('span',{class:'tag',style:'margin-left:8px'},'示例'):null),
+      h('div',{class:'t'},h('div',{},h('span',{class:'qtype'},typeLabel(q)),q.q),
         h('small',{},(q.type==='num'?'答案 '+q.answer+'（'+q.min+'–'+q.max+'）':q.type==='text'?'答案：'+textAnswers(q).join(' / '):'答案：'+(q.options||[])[q.correct])+(q.hint?' · 提示：'+q.hint:'')+(q.photoId?' · 有照片':''))),
       h('button',{class:'btn small',type:'button',onclick:()=>openQuiz(q)},'编辑'),del);
   })));
@@ -2068,7 +2015,6 @@ $('#qs-save').onclick=async()=>{
   const title=$('#qs-title').value.trim();if(!title){toast('先起个名字');return;}
   const data={kind:'set',title,desc:$('#qs-desc').value.trim(),emoji:$('#qs-emoji').value.trim()||'🎈',coverPhotoId:QScover||null,createdAt:QSE?QSE.createdAt||Date.now():Date.now()};
   if(QSE&&QSE.coverUrl) data.coverUrl=QSE.coverUrl;
-  if(QSE&&QSE.sample) data.sample=true;
   const ok=await run(()=>QSE?S.db.doc('quiz/'+QSE.id).set(data):S.db.collection('quiz').add(data),'已保存');
   if(ok) $('#qsetDlg').close();
 };
@@ -2250,7 +2196,6 @@ $('#q-cancel').onclick=()=>$('#quizDlg').close();
 $('#q-save').onclick=async()=>{
   const text=$('#q-text').value.trim();if(!text){need($('#q-text'),'先写题目');return;}
   const data={q:text,reveal:$('#q-reveal').value.trim(),onRight:$('#q-onright').value.trim(),onWrong:$('#q-onwrong').value.trim(),photoId:QEphoto||null,setId:QE?QE.setId||Q.open:Q.open,createdAt:QE?QE.createdAt||Date.now():Date.now()};
-  if(QE&&QE.sample) data.sample=true;
   const hintTxt=$('#q-hint').value.trim();if(hintTxt) data.hint=hintTxt;
   if($('#q-type-text').checked){
     const answers=$('#q-answers').value.split(/[\/、,，]/).map(x=>x.trim()).filter(Boolean);
@@ -2274,7 +2219,7 @@ $('#q-save').onclick=async()=>{
 /* ---------- site settings ---------- */
 function openSite(){
   $('#site-who').textContent=window.claude&&window.claude.userEmail?('已登录：'+window.claude.userEmail):'';
-  $('#site-title').value=S.settings.title||'我们的回忆';$('#site-sub').value=S.settings.subtitle||'';$('#site-since').value=S.settings.since||'';$('#site-gmaps').value=S.settings.gmapsKey||'';$('#site-tmdb').value=S.settings.tmdbKey||'';$('#site-namea').value=S.settings.nameA||'';$('#site-nameb').value=S.settings.nameB||'';
+  $('#site-title').value=S.settings.title||'我们的回忆';$('#site-sub').value=S.settings.subtitle||'';$('#site-since').value=S.settings.since||'';$('#site-gmaps').value=S.settings.gmapsKey||'';DEFAULT_CATS.forEach((d,k)=>{$('#site-cat-'+k).value=catNow(k)===d?'':catNow(k);});$('#site-namea').value=S.settings.nameA||'';$('#site-nameb').value=S.settings.nameB||'';
   $('#site-used').textContent='';
   if(S.assets&&S.assets.usage) S.assets.usage().then(b=>{$('#site-used').textContent=S.photos.length+' 张照片，一共占 '+(b/1048576).toFixed(b<104857600?1:0)+' MB（免费额度 1 GB）';}).catch(()=>{});
   $('#siteDlg').showModal();
@@ -2284,42 +2229,22 @@ $('#site-logout').onclick=async()=>{if(window.claude&&window.claude.signOut) awa
 $('#site-save').onclick=async()=>{
   const title=$('#site-title').value.trim()||'我们的回忆';
   const gmapsKey=$('#site-gmaps').value.trim(),reload=!!GEO.lib&&gmapsKey!==gmKey(); /* the Maps script loads once per page */
-  if(await run(()=>S.db.doc('settings/site').set({...S.settings,title,subtitle:$('#site-sub').value.trim(),since:$('#site-since').value||null,gmapsKey,tmdbKey:$('#site-tmdb').value.trim(),nameA:$('#site-namea').value.trim(),nameB:$('#site-nameb').value.trim()}),'已保存')){
+  /* section names (they used to be renamed one by one from 回顾): a name that changes takes its entries along */
+  const names=DEFAULT_CATS.map((d,k)=>$('#site-cat-'+k).value.trim()||d),others=cats().filter(c=>!DEFAULT_CATS.some((d,k)=>c===catNow(k)));
+  for(let k=0;k<names.length;k++) if(names.indexOf(names[k])!==k||others.includes(names[k])){need($('#site-cat-'+k),'「'+names[k]+'」和别的分类重名了');return;}
+  const catNames={...(S.settings.catNames||{})};DEFAULT_CATS.forEach((d,k)=>{if(names[k]===d) delete catNames[d];else catNames[d]=names[k];});
+  const moving=DEFAULT_CATS.flatMap((d,k)=>names[k]===catNow(k)?[]:S.items.filter(i=>i.category===catNow(k)).map(it=>[it,names[k]]));
+  const {tmdbKey,...keep}=S.settings; /* TMDB was never set up: the field is gone */
+  if(await run(async()=>{
+    await S.db.doc('settings/site').set({...keep,title,subtitle:$('#site-sub').value.trim(),since:$('#site-since').value||null,gmapsKey,nameA:$('#site-namea').value.trim(),nameB:$('#site-nameb').value.trim(),catNames});
+    for(const [it,name] of moving) await S.db.doc('items/'+it.id).update({category:name});
+  },'已保存')){
     $('#siteDlg').close();if(reload) location.reload();}
 };
 
-/* ---------- samples ---------- */
-async function loadSamples(){
-  const t=Date.now(),y=CUR_YEAR;
-  const items=[
-    ['我们的经历','示例：某个海边的小镇','这里写当时的小细节，比如天气、谁说了什么好笑的话。',y+'-03-14'],
-    ['我们的经历','示例：周末随便逛到的公园','',y+'-05-02'],
-    ['吃的东西','示例：排了很久队的那家店','点了什么、味道怎么样、值不值得再去。',y+'-04-20'],
-    ['听的歌','示例：循环了一整个夏天的歌','写歌名和歌手，再写一句为什么。',y+'-07-08'],
-    ['看的剧','示例：一起追完的剧','追到第几集、最喜欢哪个角色。',y+'-09-01']];
-  const quiz=[
-    {type:'mc',q:'【示例】这道题演示四选一：答得越快分越高。哪个选项是对的？',options:['选我','不是我','也不是我','还是不是我'],correct:0,reveal:'揭晓时可以写一句话，也可以配照片。'},
-    {type:'num',q:'【示例】这道题演示猜数字：滑块拖得离答案越近分越高。答案是 7。',min:0,max:15,answer:7,reveal:'猜中拿满分 1000。'}];
-  const notes=[{text:'这是一张示例小纸条。可以写一句玩笑、一个小约定。',by:'示例',color:'#ffe27a'},{text:'点右上角的「贴一张」，也能把话封存到某一天再打开。',by:'示例',color:'#a9d4f5'}];
-  const wishes=['示例：一起去看一次极光','示例：学会做一道拿手菜'];
-  await run(async()=>{
-    for(let i=0;i<items.length;i++){const [category,title,note,date]=items[i];
-      await S.db.collection('items').add({category,title,note,date,sample:true,createdAt:t+i});}
-    const sref=await S.db.collection('quiz').add({kind:'set',title:'示例问答',desc:'演示两种题型',emoji:'🎈',coverPhotoId:null,sample:true,createdAt:t});
-    for(let i=0;i<quiz.length;i++) await S.db.collection('quiz').add({...quiz[i],setId:sref.id,photoId:null,sample:true,createdAt:t+i+1});
-    for(let i=0;i<notes.length;i++) await S.db.collection('notes').add({...notes[i],sealUntil:null,sample:true,createdAt:t+i});
-    for(let i=0;i<wishes.length;i++) await S.db.collection('wishes').add({text:wishes[i],done:i===1,doneAt:i===1?t:null,sample:true,createdAt:t+i});
-  },'已载入示例内容');
-}
-async function clearSamples(){
-  await run(async()=>{
-    for(const it of S.items.filter(i=>i.sample)) await S.db.doc('items/'+it.id).delete();
-    for(const q of S.quiz.filter(i=>i.sample)) await S.db.doc('quiz/'+q.id).delete();
-    for(const n of S.notes.filter(i=>i.sample)) await S.db.doc('notes/'+n.id).delete();
-    for(const w of S.wishes.filter(i=>i.sample)) await S.db.doc('wishes/'+w.id).delete();
-  },'示例内容已清除');
-}
-
+/* ---------- 圣诞刮刮乐 (gift.js) ---------- */
+let GIFT=null;
+function gift(){return GIFT||(GIFT=window.Gift({S,h,run,toast,need,Snd,REDUCE,whoName,bkOpen,bkClosed,twoStep,openStory,changed:()=>{if(S.view==='home') renderHome(false);}}));}
 /* ---------- 听的歌 / 看的剧 (media.js) ---------- */
 let MD=null;
 function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,CUR_YEAR,whoName,noteRows,grow,changed:rerender}));}
@@ -2384,6 +2309,8 @@ function subscribe(){
     if(!snap.metadata.fromCache) markLoaded('settings');
     if(changed){drawNames();rerender();}
   },onErr);
+  /* the scratch card has its own row; if it cannot be read the rest of the site carries on */
+  try{db.doc('settings/gift').onSnapshot(snap=>gift().sync(snap.exists?snap.data():null),e=>{console.error(e);gift().sync(null);});}catch(e){console.error(e);}
 }
 const VER={tag:null,shown:false};
 async function checkVersion(){
@@ -2405,12 +2332,6 @@ show(false);
   const use=window.claude&&window.claude.use?window.claude.use.bind(window.claude):null;
   if(!use){S.dbState='none';rerender();return;}
   use('assets').then(a=>{S.assets=a||null;rerender();}).catch(()=>{});
-  use('sample').then(async sm=>{
-    if(!sm||typeof sm!=='function') return;
-    S.sample=sm;
-    try{const l=await sm.limits();S.sampleImg=!!(l&&l.images);}catch(e){S.sampleImg=false;}
-    rerender();
-  }).catch(()=>{});
   try{
     const db=await use('db');
     if(!db){S.dbState='none';rerender();return;}
