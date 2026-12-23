@@ -329,7 +329,7 @@ function need3D(){
 }
 function mount3D(scene,k,now){
   const go=fresh=>{
-    if(!scene.isConnected||!window.Scene3D) return;
+    if(!window.Scene3D||(fresh&&!scene.isConnected)) return; /* a later visit mounts it before the page is put in, as it always did */
     const urls=sortedPhotos().slice(0,3).map(p=>thumbUrl(p.assetId)).filter(Boolean);
     if(!Scene3D.mount(scene,k,{year:now.getMonth()===11?CUR_YEAR+1:CUR_YEAR,photos:urls})){scene.classList.remove('pre3d');return;}
     scene.append(h('div',{class:'scene-hint'},'拖一拖，转一转'));
