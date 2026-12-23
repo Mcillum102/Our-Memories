@@ -69,13 +69,14 @@ function paintSub(sub){
   sub.textContent=n===N?'9 格都刮开了，点开再看看':n?'已经刮开 '+n+' / 9，接着刮':'9 个格子，刮开看看';
 }
 /* one clock for the countdowns; it stops when none is on the screen */
+const leftLine=()=>'还有 '+leftText(unlockAt(doc())-Date.now());
 function tick(){
   if(G.tick) return;
   G.wasOpen=opened(doc());
   G.tick=setInterval(()=>{
-    const subs=document.querySelectorAll('.gift-sub'),lockOn=!!(B&&B.locked&&G.dlg.open);
-    if(!subs.length&&!lockOn){clearInterval(G.tick);G.tick=0;return;}
-    if(!document.hidden){subs.forEach(paintSub);if(lockOn) paintLock();}
+    const subs=document.querySelectorAll('.gift-sub'),lefts=document.querySelectorAll('.gift-left'),lockOn=!!(B&&B.locked&&G.dlg.open);
+    if(!subs.length&&!lefts.length&&!lockOn){clearInterval(G.tick);G.tick=0;return;}
+    if(!document.hidden){subs.forEach(paintSub);lefts.forEach(e=>{e.textContent=leftLine();});if(lockOn) paintLock();}
     const o=opened(doc());
     if(o&&!G.wasOpen){G.wasOpen=true;G.sig='';sync(G.exists?G.raw:null);if(lockOn) unlock();} /* the minute it opens */
     G.wasOpen=o;
@@ -293,8 +294,18 @@ function remote(board){ /* opened on the other phone meanwhile */
 }
 function save(){
   if(!B||B.preview) return;
-  const board=B.board.slice();
-  G.saving=G.saving.then(()=>run(()=>S.db.doc('settings/gift').set({...doc(),cells:cellsOf(doc()),board}),''));
+  G.raw={...doc(),cells:cellsOf(doc()),board:B.board.slice()};G.exists=true; /* kept here at once: 去答题 right after the scratch must find the quiz open */
+  const data={...G.raw};
+  G.saving=G.saving.then(()=>run(()=>S.db.doc('settings/gift').set(data),''));
+}
+/* the quiz is one of the prizes: shut until the cell leading to it is scratched open (so never before the card opens);
+   40 days on it opens anyway, the card has left the home page by then */
+function quizLocked(){
+  const d=doc(),t=unlockAt(d),now=Date.now();
+  if(now>=t+STAY) return false;
+  if(now<t) return true;
+  const k=cellsOf(d).findIndex(c=>c.link==='quiz');
+  return k>=0&&!boardOf(d).includes(k);
 }
 function allDone(fresh){
   const t=q('.ticket');t.classList.add('all');
@@ -361,9 +372,10 @@ function quiet(){try{if(SN.g) SN.g.gain.setTargetAtTime(0,Snd.ctx.currentTime,.0
 function stopSound(){clearTimeout(SN.t);try{if(SN.src){SN.src.stop();SN.src.disconnect();}}catch(e){}SN.src=SN.g=null;}
 
 /* ---------- the hidden editor: long-press the big title on the home page ---------- */
-function secret(el){
+function secret(el){hold(el,openEditor);}
+function hold(el,fn){ /* about a second without moving */
   let t=0,x=0,y=0;const stop=()=>{clearTimeout(t);t=0;};
-  el.addEventListener('pointerdown',e=>{x=e.clientX;y=e.clientY;stop();t=setTimeout(()=>{t=0;vib(25);openEditor();},850);});
+  el.addEventListener('pointerdown',e=>{x=e.clientX;y=e.clientY;stop();t=setTimeout(()=>{t=0;vib(25);fn();},850);});
   el.addEventListener('pointermove',e=>{if(t&&Math.hypot(e.clientX-x,e.clientY-y)>10) stop();});
   for(const k of ['pointerup','pointercancel','pointerleave']) el.addEventListener(k,stop);
   el.addEventListener('contextmenu',e=>{if(e.pointerType!=='mouse') e.preventDefault();});
@@ -387,6 +399,7 @@ function buildEd(){
   G.ed=h('dialog',{id:'giftEdDlg'},h('div',{class:'dlg'},
     h('h3',{},'圣诞刮刮乐'),
     h('p',{class:'muted',style:'margin:0;font-size:13px'},'这一页只有长按首页的大标题才能打开。勾了 ⭐ 的是真正的礼物：不管先刮哪格，它总在最后一格出现。{A} 会换成你的称呼，{B} 换成她的。'),
+    h('p',{class:'muted',style:'margin:0;font-size:13px'},'跳到问答的那一格被刮开之前，问答页是锁着的。要改题目：在问答页长按「先锁着」这几个字，刷新页面就又锁上。'),
     h('div',{class:'row2'},h('label',{},'哪天开刮',date),h('label',{},'几点',time)),
     h('label',{},'开刮之前',before),
     h('div',{class:'ge-cells'},rows),
@@ -432,5 +445,6 @@ function openEditor(){
 }
 
 if(location.protocol==='file:') window.__giftB=()=>B; /* tests on a local copy look inside */
-return {sync,entry,secret,openEditor,open:()=>open(false),isOpen:()=>!!(G.dlg&&G.dlg.open)};
+return {sync,entry,secret,hold,openEditor,open:()=>open(false),isOpen:()=>!!(G.dlg&&G.dlg.open),
+  ready:()=>G.loaded,quizLocked,beforeOpen:()=>!opened(doc()),leftLine,tick};
 };

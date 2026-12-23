@@ -1240,6 +1240,12 @@ dialog.gift-dlg::backdrop{background:radial-gradient(circle at 50% 32%,rgba(70,2
 .gp-card .btn{grid-column:2;justify-self:start;margin-top:4px}
 .gp-card.big{background:linear-gradient(135deg,#fff7da,#ffe6a0);box-shadow:0 0 0 2px #f2c94c,0 18px 42px rgba(0,0,0,.45)}
 .gift-fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+.quiz-lock{display:grid;justify-items:center;text-align:center;gap:8px;margin:36px auto 0;max-width:420px;padding:34px 22px 30px;border:1.5px dashed var(--line);border-radius:22px;background:var(--glass)}
+.ql-ic{font-size:46px;line-height:1}
+.quiz-lock h2{margin:0;font-family:var(--serif);font-size:24px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.quiz-lock p{margin:0;color:var(--muted)}
+.quiz-lock .ql-left{color:var(--ink);font-variant-numeric:tabular-nums;font-size:15px}
+.quiz-lock .btn{margin-top:6px}
 
 #giftEdDlg .ge-cells{display:grid;gap:10px}
 #giftEdDlg .ge-cell{display:grid;gap:6px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}

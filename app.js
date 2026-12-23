@@ -548,7 +548,7 @@ function renderAlbum(anim){
       ys.map(y=>h('button',{class:'chip'+(S.albumYear===y?' on':''),type:'button',onclick:()=>{S.albumYear=y;renderAlbum(false);}},y+' · '+all.filter(p=>yearOf(p)===y).length))):null,
     S.dbState==='ok'&&!S.assets?h('span',{class:'upload-note'},'上传照片需要编辑者权限'):null,
     canUp?h('span',{class:'upload-note drag-hint'},'也可以把照片直接拖进来'):null),
-    tagRows.length?h('div',{class:'album-tags'},tagRows):null);
+    ...(tagRows.length?[h('div',{class:'album-tags'},tagRows)]:[])); /* the page's own append writes out a null as text */
   if(!list.length&&waiting('photos')){ /* same columns as the real album, blank polaroids */
     const n=wallCols();
     v.append(h('p',{class:'muted skel-note'},'正在从云端取照片…'),h('div',{class:'masonry skel','aria-hidden':'true'},[...Array(n)].map((_,c)=>h('div',{class:'mcol'},[0,1].map(r=>h('div',{class:'pol',style:'--rot:'+(((c+r)%3)-1)*1.5+'deg'},h('i',{style:'aspect-ratio:'+((c+r)%2?'3/4':'4/3')}),h('span',{class:'pcap'},'')))))));
@@ -1921,6 +1921,7 @@ function resumeQuiz(r){Object.assign(Q,{on:true,list:r.list,i:r.i,score:r.score|
 function renderQuizView(){if(Q.on)return;drawQuiz();}
 function drawQuiz(){
   const v=$('#v-quiz');v.replaceChildren();v.classList.add('still');
+  if(!Q.peek&&!Q.on){const g=gift();if(!g.ready()){v.append(h('p',{class:'muted'},'加载中…'));return;}if(g.quizLocked()) return drawQuizLock(v,g);}
   if(!Q.on){
     const set=Q.open?quizSets().find(x=>x.id===Q.open):null;
     if(Q.open&&!set) Q.open=null;
@@ -1928,6 +1929,17 @@ function drawQuiz(){
   }
   if(Q.i>=Q.list.length) return drawResult(v);
   drawQuestion(v);
+}
+/* the quiz is one of the scratch card's prizes: until that cell is scratched open the page is a locked door.
+   Long-press 「先锁着」 to look in anyway (to edit the questions); a reload locks it again. */
+function drawQuizLock(v,g){
+  const before=g.beforeOpen(),head=h('h2',{},'先锁着');
+  g.hold(head,()=>{Q.peek=true;drawQuiz();toast('悄悄打开了，刷新页面就又锁上');});
+  v.append(h('div',{class:'page-h'},h('h1',{},tx('quiz_title'))),
+    h('div',{class:'quiz-lock'},h('div',{class:'ql-ic','aria-hidden':'true'},'🔒'),head,
+      h('p',{},before?'等你拆开圣诞礼物就知道了':'钥匙在首页的圣诞刮刮乐里，刮出来就能玩'),
+      before?h('p',{class:'ql-left gift-left'},g.leftLine()):h('button',{class:'btn primary',type:'button',onclick:()=>{location.hash='#home';setTimeout(()=>g.open(),250);}},'去刮刮乐')));
+  g.tick();
 }
 function setCover(s,big){
   const hue=[...String(s.id||s.title||'x')].reduce((a,c)=>(a*31+c.charCodeAt(0))%360,7);
@@ -2244,7 +2256,7 @@ $('#site-save').onclick=async()=>{
 
 /* ---------- 圣诞刮刮乐 (gift.js) ---------- */
 let GIFT=null;
-function gift(){return GIFT||(GIFT=window.Gift({S,h,run,toast,need,Snd,REDUCE,whoName,bkOpen,bkClosed,twoStep,openStory,changed:()=>{if(S.view==='home') renderHome(false);}}));}
+function gift(){return GIFT||(GIFT=window.Gift({S,h,run,toast,need,Snd,REDUCE,whoName,bkOpen,bkClosed,twoStep,openStory,changed:()=>{if(S.view==='home') renderHome(false);else if(S.view==='quiz') renderQuizView();}}));}
 /* ---------- 听的歌 / 看的剧 (media.js) ---------- */
 let MD=null;
 function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,CUR_YEAR,whoName,noteRows,grow,changed:rerender}));}
