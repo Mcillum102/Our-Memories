@@ -76,6 +76,8 @@
   <div id="it-photos" class="it-photos" hidden></div>
   <input type="file" id="it-file" accept="image/*" multiple hidden>
   <label>名称<input id="it-title" maxlength="60"></label>
+  <label id="it-parent-wrap">放进合集（可不选）<select id="it-parent"></select><input id="it-newgroup" maxlength="60" placeholder="合集的名字，例如：在福州吃的美食" aria-label="新合集的名字" hidden></label>
+  <div id="it-kids" class="tk"></div>
   <div class="two-notes"><p class="muted">各写一段评论</p>
     <label><span class="nm-a">他</span><textarea id="it-note" rows="2" maxlength="400" placeholder="印象最深的瞬间、当时的心情，想到什么写什么"></textarea></label>
     <label><span class="nm-b">她</span><textarea id="it-note2" rows="2" maxlength="400" placeholder="印象最深的瞬间、当时的心情，想到什么写什么"></textarea></label>
@@ -237,6 +239,15 @@
   <div id="mem-photos" class="mem-photos"></div>
   <input type="file" id="mem-file" accept="image/*" multiple hidden>
   <div id="mem-pick" class="mem-pick"></div>
+  <div id="mem-days" class="chips"></div>
+  <div id="mem-newday" class="mem-newday" hidden>
+    <label>日期<input id="mv-date" type="date"></label>
+    <label class="mv-more">地点（可不写）<input id="mv-place" maxlength="80" autocomplete="off" placeholder="输入地名，会有联想"></label>
+    <div id="mv-geo-list"></div>
+    <div id="mv-geo-state"></div>
+    <label class="mv-more">notes（可不写）<textarea id="mv-note" rows="2" maxlength="400" placeholder="这一次发生了什么"></textarea></label>
+    <div class="chips"><button type="button" class="btn small primary" id="mv-save">加上</button><button type="button" class="btn small" id="mv-cancel">取消</button></div>
+  </div>
   <div id="mem-where"></div>
   <div class="dlg-actions">
     <button class="btn small" id="mem-edit" type="button">编辑</button>
