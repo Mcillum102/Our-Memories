@@ -51,4 +51,6 @@ Vercel → Add New → Project → 导入这个仓库。Framework Preset 选 **O
 | `supabase-shim.js` | 登录页，以及把数据库 / 照片接到 Supabase |
 | `config.js` | Supabase 地址和 publishable key |
 | `supabase/migrations/001_init.sql` | 表、权限、实时同步、照片 bucket |
+| `supabase/migrations/002_heartbeat.sql` | 防暂停用的一行小表 |
+| `api/keepalive.js` | 每天自动跑 4 次（时间在 `vercel.json` 的 `schedules`），避免 Supabase 免费项目因为没人用被暂停 |
 | `supabase/functions/claude-proxy/` | 调 Claude API 的 Edge Function |
