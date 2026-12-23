@@ -77,8 +77,9 @@
   }
 
   function date(inp){
-    const show8=v=>{const p=parts(v);return p?p[0]+'年'+(p[1]+1)+'月'+p[2]+'日 周'+'日一二三四五六'[new Date(p[0],p[1],p[2]).getDay()]:'';};
-    wrap(inp,'date',()=>[show8(inp.value)||'选日期',!inp.value],(btn,set)=>{
+    const show8=v=>{const p=parts(v);if(!p) return '';const w=' 周'+'日一二三四五六'[new Date(p[0],p[1],p[2]).getDay()];
+      return inp.dataset.short!=null?(p[0]!==new Date().getFullYear()?p[0]+'年':'')+(p[1]+1)+'月'+p[2]+'日'+w:p[0]+'年'+(p[1]+1)+'月'+p[2]+'日'+w;};
+    wrap(inp,'date',()=>[show8(inp.value)||inp.dataset.empty||'选日期',!inp.value],(btn,set)=>{
       const box=el('div','pk-pop pk-cal');box.setAttribute('role','dialog');box.setAttribute('aria-label','选日期');
       const t=parts(today());let [y,m,d]=parts(inp.value)||t,months=false;
       const pick=v=>{shut(true);set(v);};
@@ -131,6 +132,7 @@
     });
   }
 
+  window.Controls={select,date,time}; /* for fields made later, like the day of each photo */
   document.querySelectorAll('select').forEach(select);
   document.querySelectorAll('input[type=date]').forEach(date);
   document.querySelectorAll('input[type=time]').forEach(time);

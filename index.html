@@ -62,7 +62,7 @@
     </div>
     <div class="lb-meta">
       <div class="muted" id="lb-count"></div>
-      <div class="lb-tagbox"><span class="muted">标签</span><div id="lb-tags"></div><span class="muted">添加到：</span><div id="lb-pick" class="tk"></div></div>
+      <div class="lb-tagbox"><span class="muted">标签</span><div id="lb-tags"></div><div id="lb-left" class="lb-left" hidden></div><span class="muted">添加到（放错了就点标签旁的 ×）：</span><div id="lb-pick" class="tk"></div></div>
       <label>说明<textarea id="lb-caption" rows="3" maxlength="300" placeholder="这张照片的故事…"></textarea></label>
       <label>地点<input id="lb-place" maxlength="60" autocomplete="off"></label>
       <div id="lb-geo-list"></div>
@@ -297,6 +297,8 @@
   <div class="muted" style="font-size:13px">放到哪里（可不选）</div>
   <div id="ul-got" class="tk-got" hidden></div>
   <div id="ul-pick" class="tk"></div>
+  <label id="ul-date-row" class="ul-date">照片日期<input id="ul-date" type="date" data-clear="用拍摄时间" data-empty="用照片的拍摄时间"></label>
+  <div id="ul-date-tip" class="muted ul-date-tip"></div>
   <div id="ul-note" class="muted" style="font-size:13px"></div>
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="ul-cancel" type="button">取消</button><button class="btn primary" id="ul-save" type="button">上传</button></div>
 </div></dialog>
