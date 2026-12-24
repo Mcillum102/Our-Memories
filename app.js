@@ -1377,19 +1377,22 @@ function drawMem(){
       const top=$('#mem-photos').scrollTop,dt=$('#memDlg').scrollTop;drawMem();$('#mem-photos').scrollTop=top;$('#memDlg').scrollTop=dt;
     };
     $('#mem-photos').classList.toggle('picking',!!(pick||mv));
-    const thumb=p=>{const k=pick?pick.indexOf(p.id):-1,on=mv&&mv.includes(p.id);
-      return h('button',{type:'button',class:k>=0||on?'picked':'','aria-label':p.caption||(pick||mv?'选这张':'查看照片'),'aria-pressed':pick||mv?String(k>=0||!!on):null,onclick:()=>tap(p)},
-        h('img',{src:thumbUrl(p.assetId),alt:p.caption||'',loading:'lazy'}),k>=0?h('span',{class:'pick-no'},k+1):on?h('span',{class:'pick-no'},'✓'):null);};
+    const thumb=(p,vk)=>{const k=pick?pick.indexOf(p.id):-1,on=mv&&mv.includes(p.id); /* vk: which time it sits in ('' for 其他日期), when there are several */
+      const b=h('button',{type:'button',class:k>=0||on?'picked':'','aria-label':p.caption||(pick||mv?'选这张':'查看照片'),'aria-pressed':pick||mv?String(k>=0||!!on):null,'data-k':vk==null?null:String(vk),onclick:()=>{if(!b._moved) tap(p);}},
+        h('img',{src:thumbUrl(p.assetId),alt:p.caption||'',loading:'lazy',draggable:'false'}),k>=0?h('span',{class:'pick-no'},k+1):on?h('span',{class:'pick-no'},'✓'):null);
+      if(vk!=null&&!pick&&!mv) visitDrag(b,p);
+      return b;};
     const vis=visitsOf(it),{each,rest}=visitPhotos(it),parts=[];
     if(vis.length>1&&ps.length&&!pick) parts.push(mv?h('div',{class:'mem-visit mem-mv-tip'},h('span',{},mv.length?'已选 '+mv.length+' 张，点那一次旁边的「挪到…」':'点照片选中（可以选好几张），再点要挪去的那一次'),h('button',{type:'button',class:'btn small primary',onclick:()=>{MEM.mv=null;drawMem();}},'完成')):
-      h('div',{class:'mem-visit mem-mv-tip'},h('span',{class:'muted'},'照片放错了第几次？'),h('button',{type:'button',class:'btn small',id:'mem-mv',onclick:()=>{MEM.mv=[];drawMem();}},'在几次之间挪照片')));
+      h('div',{class:'mem-visit mem-mv-tip'},h('span',{class:'muted'},'放错了第几次？按住照片拖到那一次'),h('button',{type:'button',class:'btn small',id:'mem-mv',onclick:()=>{MEM.mv=[];drawMem();}},'选好几张一起挪')));
+    const many=vis.length>1; /* photos can be dragged from one time to another */
     vis.forEach((v,k)=>parts.push(
-      h('div',{class:'mem-visit'},h('b',{},'第 '+(k+1)+' 次'),h('span',{},fmtFull(v.date)),placeLink(v),
+      h('div',{class:'mem-visit','data-k':many?String(k):null},h('b',{},'第 '+(k+1)+' 次'),h('span',{},fmtFull(v.date)),placeLink(v),
         mv?h('button',{type:'button',class:'btn small primary mem-moveto',disabled:!mv.length||mv.every(id=>each[k].some(p=>p.id===id))?true:null,onclick:()=>visitMove(it,k)},mv.length?'挪到第 '+(k+1)+' 次':'先选照片'):
         null,v.note?h('p',{},v.note):null),
-      ...each[k].map(thumb),
-      ...(pick||mv?[]:addTiles(it,k))));
-    if(vis.length&&rest.length) parts.push(h('div',{class:'mem-visit'},h('b',{},'其他日期')));
+      ...each[k].map(p=>thumb(p,many?k:null)),
+      ...(pick||mv?[]:addTiles(it,k).map(t=>{if(many) t.dataset.k=k;return t;}))));
+    if(vis.length&&rest.length) parts.push(h('div',{class:'mem-visit','data-k':many?'':null},h('b',{},'其他日期')));
     $('#mem-move').hidden=grp||!!kindOf(it.category);
     if(grp&&!pick){ /* what is inside first, then photos put straight into the 合集 */
       const loose=ps.filter(p=>(p.itemIds||[]).includes(it.id)&&!kids.some(k=>p.itemIds.includes(k.id)));
@@ -1397,8 +1400,8 @@ function drawMem(){
           return h('div',{class:'mem-kid-w'},h('button',{type:'button',class:'mem-kid-mv','aria-label':'移动或改日期：'+(k.title||''),title:'移动 / 改日期',onclick:e=>{e.stopPropagation();openMove(k.id);}},'⇄'),h('button',{type:'button',class:'mem-kid',onclick:()=>memGo(k.id)},c?h('img',{src:thumbUrl(c.assetId),alt:'',loading:'lazy'}):h('i',{},'还没有照片'),h('b',{},k.title||'（未命名）'),h('small',{},[fmtDays(k),kp.length?kp.length+' 张':''].filter(Boolean).join(' · '))));}),
           h('button',{type:'button',class:'mem-kid add',id:'mem-kid-add',onclick:()=>openItem(null,it.category,it.id)},h('i',{},'＋'),h('b',{},isFood(it.category)?'加一样吃的':'加一条'))),
         h('button',{type:'button',class:'edit-link mem-have',onclick:()=>openItem(it)},'把已经记过的放进来'),
-        ...(loose.length?[h('div',{class:'mem-visit'},h('b',{},'没有细分的照片')),...loose.map(thumb)]:[]));
-    }else $('#mem-photos').replaceChildren(...parts,...(vis.length||ps.length?rest.map(thumb):[h('div',{class:'muted mem-none'},'还没有照片。')]),
+        ...(loose.length?[h('div',{class:'mem-visit'},h('b',{},'没有细分的照片')),...loose.map(p=>thumb(p))]:[]));
+    }else $('#mem-photos').replaceChildren(...parts,...(vis.length||ps.length?rest.map(p=>thumb(p,many?'':null)):[h('div',{class:'muted mem-none'},'还没有照片。')]),
       ...(vis.length||pick||mv?[]:addTiles(it,'all'))); /* without separate times: one tile for the whole entry, right here (it used to jump to the album and close the window) */
     const redo=v=>()=>{MEM.pick=v;drawMem();};
     if(mv){$('#mem-pick').replaceChildren();return;}
@@ -1416,6 +1419,55 @@ function addTiles(it,k){ /* k: which time, or 'all' for an entry without separat
     h('button',{type:'button',onclick:up},'上传新照片'),
     h('button',{type:'button',onclick:()=>{MEM.addK=null;openTagPick(it,one);}},'从相册里挑'),
     h('button',{type:'button',class:'x','aria-label':'收起',onclick:keep(()=>{MEM.addK=null;drawMem();})},'×'))];
+}
+/* drag a photo onto another time (第几次) and drop it there, like sorting the posters:
+   a mouse drags at once, a finger holds first (so the window still scrolls); near the edge the window scrolls along */
+function visitDrag(el,p){
+  let d=null;
+  el.addEventListener('pointerdown',e=>{
+    if(e.button||d||MEM.pick||MEM.mv) return;
+    el._moved=false;
+    const touch=e.pointerType!=='mouse',x=e.clientX,y=e.clientY,box=$('#memDlg .dlg'),from=el.dataset.k===''?null:+el.dataset.k;
+    d={x,y,ghost:null,timer:0,k:null,raf:0};
+    const follow=()=>{d.ghost.style.left=(d.x-d.dx)+'px';d.ghost.style.top=(d.y-d.dy)+'px';};
+    const mark=k=>{if(d.k===k) return;d.k=k;$$('#mem-photos [data-k]').forEach(n=>n.classList.toggle('drop-on',k!=null&&k!==from&&n.dataset.k===String(k)));};
+    const hit=()=>{const t=(document.elementFromPoint(d.x,d.y)||document.body).closest('#mem-photos [data-k]');mark(t&&t.dataset.k!==''?+t.dataset.k:null);};
+    const edge=()=>{ /* hold it near the top or bottom: the window scrolls */
+      if(!d||!d.ghost) return;const r=box.getBoundingClientRect(),m=60;
+      const v=d.y<r.top+m?-(r.top+m-d.y)/5:d.y>r.bottom-m?(d.y-r.bottom+m)/5:0;
+      if(v){box.scrollTop+=v;hit();}d.raf=requestAnimationFrame(edge);
+    };
+    const begin=()=>{
+      const r=el.getBoundingClientRect();
+      d.ghost=el.cloneNode(true);d.ghost.classList.add('drag-ghost','mem-ghost');d.ghost.style.width=r.width+'px';d.ghost.style.height=r.height+'px';
+      d.dx=x-r.left;d.dy=y-r.top;$('#memDlg').append(d.ghost);el.classList.add('dragging');el._moved=true;follow();
+      $('#mem-photos').classList.add('drag-on');try{if(navigator.vibrate) navigator.vibrate(12);}catch(_){}
+      d.raf=requestAnimationFrame(edge);
+    };
+    const move=ev=>{
+      d.x=ev.clientX;d.y=ev.clientY;
+      if(!d.ghost){if(Math.hypot(d.x-x,d.y-y)<8) return;if(touch){stop();return;}begin();} /* a finger that moves first is scrolling */
+      follow();hit();
+    };
+    const stop=()=>{
+      clearTimeout(d.timer);cancelAnimationFrame(d.raf);
+      removeEventListener('pointermove',move);removeEventListener('pointerup',stop);removeEventListener('pointercancel',stop);
+      const g=d.ghost,k=d.k;d=null;
+      $$('#mem-photos .drop-on').forEach(n=>n.classList.remove('drop-on'));$('#mem-photos').classList.remove('drag-on');
+      if(!g) return;
+      g.remove();el.classList.remove('dragging');setTimeout(()=>{el._moved=false;},50);
+      if(k!=null&&k!==from) dropTo(p,k);
+    };
+    addEventListener('pointermove',move);addEventListener('pointerup',stop);addEventListener('pointercancel',stop);
+    if(touch) d.timer=setTimeout(begin,350);
+  });
+  el.addEventListener('touchmove',e=>{if(d&&d.ghost) e.preventDefault();},{passive:false});
+  el.addEventListener('contextmenu',e=>{if(d) e.preventDefault();});
+  el.addEventListener('dragstart',e=>e.preventDefault());
+}
+async function dropTo(p,k){
+  const it=itemById(MEM.id);if(!it) return;
+  if(await patchPhotos([p],x=>withOwn(x,tagFill(it.id,x,k)),'已挪到第 '+(k+1)+' 次')) drawMem();
 }
 /* photos chosen in the detail window go to another time (第几次): its date and place */
 async function visitMove(it,k){
