@@ -1198,7 +1198,7 @@ dialog .toast{position:fixed}
 dialog.gift-dlg{width:100%;max-width:none;height:100%;max-height:none;margin:0;padding:0;background:transparent;box-shadow:none;border-radius:0;overflow:auto;overscroll-behavior:contain;color:#3b2a20}
 dialog.gift-dlg[open]{animation:none}
 dialog.gift-dlg::backdrop{background:radial-gradient(circle at 50% 32%,rgba(70,22,28,.86),rgba(10,7,14,.94));backdrop-filter:blur(4px)}
-.gift-wrap{min-height:100%;box-sizing:border-box;display:grid;justify-items:center;align-content:center;gap:14px;padding:max(56px,env(safe-area-inset-top)) 14px max(24px,env(safe-area-inset-bottom))}
+.gift-wrap{min-height:100%;box-sizing:border-box;display:grid;justify-items:center;align-content:start;gap:14px;padding:max(56px,env(safe-area-inset-top)) 14px max(24px,env(safe-area-inset-bottom))}
 .gift-x{position:fixed;top:max(10px,env(safe-area-inset-top));right:12px;width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;font-size:26px;line-height:1;cursor:pointer;z-index:3}
 .gift-pre{background:#f2c94c;color:#3a2a00;font-size:13px;font-weight:600;padding:6px 14px;border-radius:999px}
 .ticket{width:min(420px,100%);box-sizing:border-box;background:#fffaf0;border-radius:18px;padding:16px 16px 12px;position:relative;box-shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 1px rgba(0,0,0,.04)}
@@ -1251,6 +1251,17 @@ dialog.gift-dlg::backdrop{background:radial-gradient(circle at 50% 32%,rgba(70,2
 .gp-card .btn{grid-column:2;justify-self:start;margin-top:4px}
 .gp-card.big{background:linear-gradient(135deg,#fff7da,#ffe6a0);box-shadow:0 0 0 2px #f2c94c,0 18px 42px rgba(0,0,0,.45)}
 .gift-fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
+.gp-opts{grid-column:1/-1;display:grid;gap:8px;margin-top:6px}
+.gp-opt{border:1.5px solid #ecd9b4;border-radius:12px;padding:9px 11px;background:#fffdf7}
+.gp-opt.on{border-color:#2f9e63;background:#f1fbf5}
+.gp-opt b{font-size:15px;color:#3b2a20}
+.gp-opt p{margin:3px 0 0;font-size:13px;color:#6b5040;line-height:1.45}
+.gp-opt-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:7px}
+.gp-opt-a .btn{margin:0}
+/* the card is paper whatever the theme: its buttons get paper colours too */
+.gp-card .btn{background:#fff;color:#3b2a20;border:1.5px solid #e2c99a;box-shadow:none}
+.gp-card .btn.primary{background:#c9343a;color:#fff;border-color:#c9343a}
+.gp-opt.on .btn.primary{background:#2f9e63;border-color:#2f9e63}
 .quiz-lock{display:grid;justify-items:center;text-align:center;gap:8px;margin:36px auto 0;max-width:420px;padding:34px 22px 30px;border:1.5px dashed var(--line);border-radius:22px;background:var(--glass)}
 .ql-ic{font-size:46px;line-height:1}
 .quiz-lock h2{margin:0;font-family:var(--serif);font-size:24px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

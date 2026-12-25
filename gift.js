@@ -121,7 +121,7 @@ const q=s=>G.dlg.querySelector(s),qa=s=>[...G.dlg.querySelectorAll(s)];
 function open(preview,cells){
   build();
   const d=doc(),y=new Date(unlockAt(d)).getFullYear()||new Date().getFullYear(),t=new Date(unlockAt(d));
-  B={preview:!!preview,cells:cells||cellsOf(d),board:preview?Array(N).fill(null):boardOf(d),temp:Array(N).fill(null),
+  B={preview:!!preview,cells:cells||cellsOf(d),board:preview?Array(N).fill(null):boardOf(d),temp:Array(N).fill(null),choice:preview?{}:{...(d.choice||{})},
     locked:!preview&&!opened(d),rects:[],w:0,h:0,ptr:new Map(),brush:26,buzz:0};
   G.dlg.classList.toggle('preview',B.preview);q('.gift-pre').hidden=!B.preview;
   q('.gt-kick').textContent=y+' · 圣诞限定';
@@ -213,7 +213,8 @@ function move(e){
 function up(e){
   const s=B&&B.ptr.get(e.pointerId);if(!s) return;B.ptr.delete(e.pointerId);
   if(s.moved<8){const i=cellAt(s.x,s.y);if(i>=0&&B.board[i]!=null) showPrize(i,false);} /* a tap on an open cell shows it again */
-  if(!B.ptr.size) quiet();
+  if(!B.ptr.size){quiet();
+    if(B.showCard){B.showCard=false;const card=q('.gp-card');if(card&&card.getBoundingClientRect().bottom>innerHeight) card.scrollIntoView({block:'end',behavior:REDUCE?'auto':'smooth'});}}
 }
 const cellAt=(x,y)=>B.rects.findIndex(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h);
 function near(r,x0,y0,x1,y1,rad){ /* does the stroke reach this cell at all */
@@ -280,7 +281,25 @@ function showPrize(i,fresh){
   const go=c.link&&LINKS[c.link]?h('button',{class:'btn small primary',type:'button',onclick:()=>follow(c.link)},LINKS[c.link]):null;
   q('.gift-prize').replaceChildren(h('div',{class:'gp-card'+(c.big?' big':'')+(fresh?' fresh':'')},
     h('span',{class:'gp-ic','aria-hidden':'true'},c.icon||'🎁'),
-    h('div',{class:'gp-t'},c.big?h('span',{class:'gp-star'},'⭐ 大奖'):null,h('b',{},fill(c.title)||'谢谢惠顾'),c.note?h('p',{},fill(c.note)):null),go));
+    h('div',{class:'gp-t'},c.big?h('span',{class:'gp-star'},'⭐ 大奖'):null,h('b',{},fill(c.title)||'谢谢惠顾'),c.note?h('p',{},fill(c.note)):null),go,
+    opts(c,k,i)));
+  if(fresh) B.showCard=true; /* brought into view once the finger lifts */
+}
+/* a cell can offer a choice (which dance): each option has a few words, a video to look at, and a 就这个 that is kept */
+function opts(c,k,i){
+  if(!Array.isArray(c.opts)||!c.opts.length) return null;
+  const picked=(B.choice||{})[k];
+  return h('div',{class:'gp-opts'},c.opts.map((o,n)=>h('div',{class:'gp-opt'+(picked===n?' on':'')},
+    h('b',{},String.fromCharCode(65+n)+'. '+(o.name||'')),o.desc?h('p',{},o.desc):null,
+    h('div',{class:'gp-opt-a'},
+      o.url?h('a',{class:'btn small',href:o.url,target:'_blank',rel:'noopener'},'看看是什么舞 ↗'):null,
+      h('button',{class:'btn small'+(picked===n?' primary':''),type:'button',onclick:()=>choose(k,n,i)},picked===n?'✓ 就跳这个':'选这个')))));
+}
+function choose(k,n,i){
+  B.choice={...(B.choice||{}),[k]:n};showPrize(i,false);
+  if(B.preview) return;
+  G.raw={...doc(),cells:cellsOf(doc()),choice:B.choice};G.exists=true;const data={...G.raw};
+  G.saving=G.saving.then(()=>run(()=>S.db.doc('settings/gift').set(data),'记下了：'+String.fromCharCode(65+n)));
 }
 function follow(link){
   const y=new Date(unlockAt(doc())).getFullYear()||new Date().getFullYear();
@@ -424,13 +443,14 @@ function readCells(){
   for(const [i,r] of [...G.ed.querySelectorAll('.ge-cell')].entries()){
     const title=r.querySelector('.ge-title').value.trim();
     if(!title){need(r.querySelector('.ge-title'),'第 '+(i+1)+' 格还没写字');return null;}
-    out.push({icon:r.querySelector('.ge-icon').value.trim(),title,note:r.querySelector('.ge-note').value.trim(),big:r.querySelector('.ge-big input').checked,link:r.querySelector('.ge-link').value});
+    out.push({...cellsOf(doc())[i],icon:r.querySelector('.ge-icon').value.trim(),title,note:r.querySelector('.ge-note').value.trim(),big:r.querySelector('.ge-big input').checked,link:r.querySelector('.ge-link').value}); /* keeps what this page does not show, like a choice of dances */
   }
   return out;
 }
 function edState(){
   const d=doc(),cs=cellsOf(d),b=boardOf(d).filter(x=>x!=null);
-  G.ed.querySelector('.ge-state').textContent=!b.length?(opened(d)?'她还没开始刮。':'还没到开刮的时间，她也还没刮。'):b.length===N?'她已经 9 格全部刮开了。':'她已经刮开 '+b.length+' / 9 格：'+b.map(k=>(cs[k].icon?cs[k].icon+' ':'')+cs[k].title).join('、');
+  const ch=Object.entries(d.choice||{}).map(([k,n])=>cs[k]&&cs[k].opts&&cs[k].opts[n]?'「'+cs[k].title+'」她选了 '+String.fromCharCode(65+ +n)+'. '+cs[k].opts[n].name:'').filter(Boolean).join('；');
+  G.ed.querySelector('.ge-state').textContent=(ch?ch+'。':'')+(!b.length?(opened(d)?'她还没开始刮。':'还没到开刮的时间，她也还没刮。'):b.length===N?'她已经 9 格全部刮开了。':'她已经刮开 '+b.length+' / 9 格：'+b.map(k=>(cs[k].icon?cs[k].icon+' ':'')+cs[k].title).join('、'));
 }
 function openEditor(){
   buildEd();
