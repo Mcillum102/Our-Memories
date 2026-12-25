@@ -45,7 +45,7 @@ const CUR_YEAR=new Date().getFullYear();
 const LOOK_BACK=new Date().getMonth()===0?CUR_YEAR-1:CUR_YEAR;
 const DEFAULT_CATS=['我们的经历','吃的东西','听的歌','看的剧','纪念日'];
 const MC_SECONDS=60;
-const S={db:null,assets:null,dbState:'connecting',photos:[],items:[],quiz:[],notes:[],thoughts:[],wishes:[],settings:{},loaded:{},
+const S={db:null,assets:null,dbState:'connecting',photos:[],trash:[],quizlog:[],items:[],quiz:[],notes:[],thoughts:[],wishes:[],settings:{},loaded:{},
   view:'home',albumItem:null,albumYear:'all',albumMode:'wall',recapYear:CUR_YEAR,recapMonth:null,slow:false,uploading:'',sel:null,
   theme:'day',themeMode:Pref.get('theme','auto'),fxOn:Pref.get('fx',!REDUCE)};
 
@@ -557,6 +557,7 @@ function renderAlbum(anim){
   if(!list.length){
     v.append(h('div',{class:'empty rv'},tag?'这个活动还没有照片。点「上传照片」直接传进来'+(all.length?'，或者「从相册里挑」已经传过的。':'。'):'还没有照片。点上面的「上传照片」，可以一次选很多张。',
       h('div',{class:'upload-note',style:'margin-top:8px'},'每张照片都会先压缩再存（最多约 600 KB），省空间，放大看也清楚。')));
+    if(!tag) trashLink(v);
     reveal(v);return;
   }
   if(S.albumMode==='tl'){
@@ -576,7 +577,35 @@ function renderAlbum(anim){
     v.append(h('div',{class:'masonry'},cols.map(c=>c.el)));
   }
   if(S.sel){v.append(h('div',{class:'selbar',id:'selbar'}));drawSelBar(list);}
+  if(!tag) trashLink(v);
   reveal(v);
+}
+/* 最近删除: a deleted photo stays 30 days, can come back, and after that is cleared for good */
+const TRASH={days:30,timer:0};
+function trashLink(v){if(S.trash.length) v.append(h('div',{class:'trash-link rv'},h('button',{class:'btn small',type:'button',onclick:openTrash},'🗑 最近删除 · '+S.trash.length+' 张')));}
+function openTrash(){drawTrash();$('#trashDlg').showModal();bkOpen('trashDlg',()=>$('#trashDlg').close());}
+$('#trashDlg').addEventListener('close',()=>bkClosed('trashDlg'));
+$('#trash-close').onclick=()=>$('#trashDlg').close();
+function drawTrash(){
+  const list=[...S.trash].sort((a,b)=>(b.trashedAt||0)-(a.trashedAt||0));
+  const left=p=>Math.max(1,Math.ceil(((p.trashedAt||0)+TRASH.days*864e5-Date.now())/864e5));
+  $('#trash-note').textContent=list.length?'删掉的照片在这里放 '+TRASH.days+' 天，可以恢复；到期会自动清掉。':'这里是空的。删掉的照片会先放在这里 '+TRASH.days+' 天。';
+  $('#trash-grid').replaceChildren(...list.map(p=>{
+    const gone=h('button',{class:'btn small',type:'button'},'彻底删除');twoStep(gone,()=>purgeOne(p,'彻底删掉了'));
+    return h('div',{class:'trash-it'},h('img',{src:thumbUrl(p.assetId),alt:p.caption||'',loading:'lazy'}),
+      h('small',{},'还剩 '+left(p)+' 天'),
+      h('div',{class:'trash-a'},h('button',{class:'btn small primary',type:'button',onclick:()=>restorePhoto(p)},'恢复'),gone));
+  }));
+}
+async function restorePhoto(p){if(await run(()=>S.db.doc('photos/'+p.id).update({trashedAt:null}),'恢复了，回到相册里了')) Snd.play('pop');}
+async function purgeOne(p,msg){
+  if(!await run(()=>S.db.doc('photos/'+p.id).delete(),msg)) return false;
+  if(S.assets&&p.assetId) try{await S.assets.delete(p.assetId);}catch(e){console.error(e);}
+  return true;
+}
+async function purgeTrash(){ /* once a visit: what has waited longer than 30 days goes for good */
+  if(!S.db||!S.assets){TRASH.timer=setTimeout(purgeTrash,15000);return;}
+  for(const p of S.trash.filter(x=>Date.now()-(x.trashedAt||0)>TRASH.days*864e5)) await purgeOne(p,'');
 }
 function wallCols(){const w=Math.min(innerWidth,1100)-40;return innerWidth<=540?2:Math.max(2,Math.floor((w+28)/248));}
 let wallN=0;window.addEventListener('resize',()=>{const n=wallCols();if(n!==wallN){wallN=n;if(S.view==='album'&&S.albumMode==='wall') renderAlbum(false);}});
@@ -1106,9 +1135,9 @@ $('#lb-save').onclick=async()=>{
 };
 lbResetDel=twoStep($('#lb-del'),async()=>{
   const p=LB.list[LB.i];if(!p)return;
-  const ok=await run(()=>S.db.doc('photos/'+p.id).delete(),'已删除');
+  /* not gone yet: it waits in 最近删除 for 30 days (album page, at the bottom) */
+  const ok=await run(()=>S.db.doc('photos/'+p.id).update({trashedAt:Date.now()}),'移到「最近删除」了（在相册最下面），30 天内能恢复');
   if(!ok) return;
-  if(S.assets&&p.assetId){try{await S.assets.delete(p.assetId);}catch(e){console.error(e);}}
   LB.list.splice(LB.i,1);if(LB.i>=LB.list.length)LB.i=0;fillLB();
 });
 
@@ -2064,7 +2093,7 @@ function drawGrid(v){
     h('button',{class:'qset qset-add',type:'button',onclick:()=>openSet(null)},'+ 新建问答')));
 }
 function drawSet(v,set){
-  const qs=setQuestions(set.id),run=savedRun(set.id);
+  const qs=setQuestions(set.id),again=savedRun(set.id);
   const shuf=h('input',{type:'checkbox',id:'shuf'});shuf.checked=Q.shuffle;
   shuf.onchange=()=>{Q.shuffle=shuf.checked;};
   v.append(h('div',{class:'page-h'},h('button',{class:'btn small',type:'button',onclick:()=>{Q.open=null;Q.manage=false;drawQuiz();window.scrollTo({top:0});}},'← 全部问答')));
@@ -2075,13 +2104,14 @@ function drawSet(v,set){
       set.desc?h('p',{class:'muted',style:'margin:4px 0 0'},set.desc):null,
       h('p',{class:'muted',style:'margin:8px 0 14px;font-size:13px'},tx('set_intro',{n:qs.length,max:qs.length*1000})),
       h('div',{style:'display:flex;gap:10px;align-items:center;flex-wrap:wrap'},
-        run?h('button',{class:'btn primary big',type:'button',onclick:()=>resumeQuiz(run)},'继续答题 · 第 '+(run.i+1)+' 题（'+(run.score||0)+' 分）'):null,
-        h('button',{class:'btn big'+(run?'':' primary'),type:'button',disabled:qs.length?null:true,onclick:startQuiz},run?'从头开始':tx('start')),
+        again?h('button',{class:'btn primary big',type:'button',onclick:()=>resumeQuiz(again)},'继续答题 · 第 '+(again.i+1)+' 题（'+(again.score||0)+' 分）'):null,
+        h('button',{class:'btn big'+(again?'':' primary'),type:'button',disabled:qs.length?null:true,onclick:startQuiz},again?'从头开始':tx('start')),
         h('label',{style:'font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center'},shuf,tx('shuffle'))),
       h('div',{style:'display:flex;gap:8px;margin-top:14px;flex-wrap:wrap'},manageBtn,
         h('button',{class:'btn',type:'button',onclick:()=>openSet(set)},'编辑封面')))));
   if(!Q.manage){
     if(!qs.length) v.append(h('div',{class:'empty'},'这一组还没有题目。',h('div',{},h('button',{class:'btn primary',type:'button',onclick:()=>{Q.manage=true;drawQuiz();}},'去添加题目'))));
+    drawPlays(v,set);
     return;
   }
   const delSet=h('button',{class:'btn danger small',type:'button'},'删除这组问答');
@@ -2178,7 +2208,7 @@ function drawQuestion(v){
       const g=+rng.value,diff=Math.abs(g-q.answer),range=Math.max(1,max-min);
       const pts=diff===0?1000:Math.round(800*Math.max(0,1-diff/Math.max(1,range*0.4)));
       rng.disabled=true;go.hidden=true;card.querySelectorAll('.num-step').forEach(b=>{b.disabled=true;});
-      finishQ(card,scoreEl,right,q,pts,diff===0||pts>=500,diff===0?tx('num_exact'):(pts>=500?tx('num_close',{diff}):tx('num_far',{diff})),tx('num_line',{answer:q.answer,guess:g}));
+      finishQ(card,scoreEl,right,q,pts,diff===0||pts>=500,diff===0?tx('num_exact'):(pts>=500?tx('num_close',{diff}):tx('num_far',{diff})),tx('num_line',{answer:q.answer,guess:g}),String(g),String(q.answer));
     };
   }else if(q.type==='text'){
     const inp=h('input',{type:'text',class:'qinput',placeholder:tx('text_placeholder'),autocomplete:'off',autocapitalize:'off',maxlength:'40','aria-label':'你的答案'});
@@ -2190,7 +2220,7 @@ function drawQuestion(v){
       const g=inp.value.trim();if(!g){toast(tx('text_empty'));return;}
       Q.answered=true;inp.disabled=true;go.hidden=true;
       const ok=textMatch(g,q);
-      finishQ(card,scoreEl,right,q,ok?1000:0,ok,ok?tx('right'):tx('text_wrong'),tx('text_line',{answer:textAnswers(q)[0],guess:g}));
+      finishQ(card,scoreEl,right,q,ok?1000:0,ok,ok?tx('right'):tx('text_wrong'),tx('text_line',{answer:textAnswers(q)[0],guess:g}),g,textAnswers(q)[0]);
     };
     go.addEventListener('click',submit);
     inp.addEventListener('keydown',e=>{if(enterKey(e)){e.preventDefault();submit();}});
@@ -2208,7 +2238,7 @@ function drawQuestion(v){
       const rem=Math.max(0,MC_SECONDS-(performance.now()-Q.t0)/1000);
       const ok=idx===q.correct;
       btns.forEach((b,i)=>{b.disabled=true;if(i===q.correct)b.classList.add('right');else if(i===idx)b.classList.add('wrong');});
-      finishQ(card,scoreEl,right,q,ok?Math.round(500+500*rem/MC_SECONDS):0,ok,ok?tx('right'):(idx<0?tx('timeup'):tx('wrong')),tx('mc_line',{answer:q.options[q.correct]}));
+      finishQ(card,scoreEl,right,q,ok?Math.round(500+500*rem/MC_SECONDS):0,ok,ok?tx('right'):(idx<0?tx('timeup'):tx('wrong')),tx('mc_line',{answer:q.options[q.correct]}),idx<0?'（没来得及选）':q.options[idx],q.options[q.correct]);
     }
     Q.t0=performance.now();
     Q.timer=setInterval(()=>{
@@ -2220,14 +2250,14 @@ function drawQuestion(v){
     },100);
   }
 }
-function finishQ(card,scoreEl,right,q,pts,good,head,line){
+function finishQ(card,scoreEl,right,q,pts,good,head,line,mine,answer){
   head=(good?q.onRight:q.onWrong)||head;
   card.querySelectorAll('.qhint-btn').forEach(b=>b.remove());
   if(Q.hintUsed){ if(pts>0) pts=Math.round(pts/2); line+=tx('hint_note'); }
   Q.streak=good?Q.streak+1:0;
   const bonus=good&&pts>0?Math.min(Q.streak-1,4)*50:0;
   const gain=pts+bonus,before=Q.score;
-  Q.score+=gain;Q.log.push({q:q.q,pts:gain,good});
+  Q.score+=gain;Q.log.push({q:q.q,pts:gain,good,mine:mine==null?'':String(mine),answer:answer==null?'':String(answer),...(Q.hintUsed?{hint:true}:{})});
   Pref.set(RUN,{set:Q.open,ids:Q.list.map(x=>x.id),i:Q.i+1,score:Q.score,streak:Q.streak,log:Q.log});
   countUp(scoreEl,Q.score,700,before,v=>tx('score',{score:Math.round(v)}));
   if(good&&Q.streak>=2&&!right.querySelector('.streak')) right.append(h('span',{class:'streak'},tx('streak',{streak:Q.streak})));
@@ -2246,18 +2276,49 @@ function finishQ(card,scoreEl,right,q,pts,good,head,line){
 }
 function drawResult(v){
   Pref.set(RUN,null);
-  const max=Q.list.length*1000;
+  const max=Q.list.length*1000,kept=keepPlay();
   const big=h('div',{class:'result-big'},0);
   v.append(h('div',{class:'qwrap'},h('div',{class:'qcard'},
     h('div',{class:'qhead'},h('span',{},tx('done'))),
     big,
     h('div',{class:'muted',style:'text-align:center'},tx('max_line',{max})),
     h('ul',{class:'loglist'},Q.log.map((l,i)=>h('li',{style:'--i:'+i},h('span',{},(i+1)+'. '+l.q),h('span',{style:'color:'+(l.good?'var(--ok)':'var(--bad)')},l.good?'✓':'✗'),h('b',{},'+'+l.pts)))),
+    kept?h('p',{class:'muted',style:'text-align:center;font-size:13px;margin:0'},'这一轮的答案和分数存进「答题记录」了'):null,
     h('div',{style:'display:flex;gap:10px;justify-content:center;flex-wrap:wrap'},
       h('button',{class:'btn primary',type:'button',onclick:startQuiz},tx('again')),
       h('button',{class:'btn',type:'button',onclick:()=>{Q.on=false;drawQuiz();}},tx('back'))))));
   countUp(big,Q.score,1600);
   setTimeout(()=>{FX.confetti(innerWidth/2,innerHeight*.55,120);Snd.play('ok');},300);
+}
+
+/* 答题记录: every finished round, with what was answered, kept in settings/quizlog (newest first, the last 100).
+   A round played while peeking (long-press 「先锁着」, before it is open) is a try-out and is not kept. */
+function keepPlay(){
+  if(Q.keptToken===Q.token) return true;
+  if(Q.peek&&gift().quizLocked()) return false;
+  Q.keptToken=Q.token;
+  const set=quizSets().find(x=>x.id===Q.open);
+  const rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),set:Q.open||'',title:set&&set.title||'',at:Date.now(),score:Q.score,max:Q.list.length*1000,log:Q.log.map(l=>({...l}))};
+  const plays=[rec,...(S.quizlog||[])].slice(0,100);S.quizlog=plays;
+  run(()=>S.db.doc('settings/quizlog').set({plays}),'');
+  return true;
+}
+function playWhen(ts){const d=new Date(ts);return d.getFullYear()+' 年 '+(d.getMonth()+1)+' 月 '+d.getDate()+' 日 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+function drawPlays(v,set){
+  const plays=(S.quizlog||[]).filter(p=>p.set===set.id);if(!plays.length) return;
+  const best=Math.max(...plays.map(p=>p.score||0));
+  v.append(h('div',{class:'qplays'},
+    h('div',{class:'block-h'},h('h2',{},'答题记录'),h('span',{class:'muted',style:'font-size:14px'},'答过 '+plays.length+' 次 · 最高 '+best+' 分')),
+    plays.map(p=>{
+      const good=(p.log||[]).filter(l=>l.good).length,gone=h('button',{class:'btn small',type:'button'},'删掉这条');
+      twoStep(gone,()=>{const left=(S.quizlog||[]).filter(x=>x.id!==p.id);S.quizlog=left;run(()=>S.db.doc('settings/quizlog').set({plays:left}),'删掉了');drawQuiz();});
+      return h('details',{class:'qplay'},
+        h('summary',{},h('span',{class:'qp-when'},playWhen(p.at)),h('span',{class:'qp-score'},(p.score||0)+' / '+(p.max||0)),h('span',{class:'muted qp-n'},'对了 '+good+' / '+(p.log||[]).length)),
+        h('ol',{class:'qp-list'},(p.log||[]).map(l=>h('li',{class:l.good?'ok':'no'},
+          h('div',{class:'qp-q'},l.q||''),
+          h('div',{class:'qp-a'},h('span',{},(l.good?'✓ ':'✗ ')+'答了：'+(l.mine||'—')),!l.good&&l.answer?h('span',{class:'muted'},'答案：'+l.answer):null,h('b',{},'+'+(l.pts||0)),l.hint?h('small',{class:'muted'},'看了提示'):null)))),
+        h('div',{class:'qp-foot'},gone));
+    })));
 }
 
 /* quiz editor */
@@ -2406,6 +2467,11 @@ function subscribe(){
     const arr=snap.docs.map(d=>({id:d.id,...d.data()}));
     const s=JSON.stringify(arr);const changed=sig[key]!==s;sig[key]=s;
     if(key==='notes'){S.notes=arr.filter(n=>n.kind!=='recap');S.thoughts=arr.filter(n=>n.kind==='recap');} /* thoughts written in the story live beside the paper notes */
+    else if(key==='photos'){ /* deleted photos wait in 最近删除: everywhere else they are simply not there */
+      S.photos=arr.filter(p=>!p.trashedAt);S.trash=arr.filter(p=>p.trashedAt);
+      if($('#trashDlg').open) drawTrash();
+      if(!snap.metadata.fromCache&&!TRASH.timer) TRASH.timer=setTimeout(purgeTrash,15000);
+    }
     else S[key]=arr;
     if(!snap.metadata.fromCache) markLoaded(key);
     if(changed||!S.loaded[key]) rerender();
@@ -2417,6 +2483,11 @@ function subscribe(){
     if(!snap.metadata.fromCache) markLoaded('settings');
     if(changed){drawNames();rerender();}
   },onErr);
+  try{db.doc('settings/quizlog').onSnapshot(snap=>{ /* 答题记录 */
+    const plays=snap.exists&&Array.isArray(snap.data().plays)?snap.data().plays:[];
+    const s=JSON.stringify(plays);if(sig.quizlog===s) return;sig.quizlog=s;S.quizlog=plays;
+    if(S.view==='quiz'&&!Q.on) drawQuiz();
+  },e=>console.error(e));}catch(e){console.error(e);}
   /* the scratch card has its own row; if it cannot be read the rest of the site carries on */
   try{db.doc('settings/gift').onSnapshot(snap=>gift().sync(snap.exists?snap.data():null),e=>{console.error(e);gift().sync(null);});}catch(e){console.error(e);}
 }
