@@ -273,6 +273,7 @@
     },
     blobUrl(id) { const e = urls.get(id); return e ? e.u : ''; },
     thumbUrl(id) { const e = urls.get(thumbOf(id)); return e ? e.u : ''; },
+    async sign(ids) { await signUrls((ids || []).filter(Boolean)); }, // files that are not in the photos table (the coupons' photos and videos)
     async signOut() { try { localStorage.removeItem(URLS); } catch (e) { /* nothing kept */ } await sb.auth.signOut(); },
     get userEmail() { return session && session.user ? session.user.email : ''; },
   };

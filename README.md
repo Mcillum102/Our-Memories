@@ -48,7 +48,8 @@ Vercel → Add New → Project → 导入这个仓库。Framework Preset 选 **O
 | `index.html` `style.css` | 页面和样式 |
 | `app.js` | 所有功能逻辑 |
 | `themes.js` `fx.js` `scene3d.js` | 主题、动效、3D 场景（Three.js，只在首页需要时才加载） |
-| `gift.js` | 首页的圣诞刮刮乐（内容和刮开进度存在数据库 `settings` 表的 `gift` 那一行，不在仓库里） |
+| `gift.js` | 首页的圣诞刮刮乐，和刮开以后的圣诞券（会翻面的卡片，收在「小角落」的圣诞券包里；背面贴照片或视频就算核销）。内容、刮开进度、核销记录都存在数据库 `settings` 表的 `gift` 那一行，不在仓库里；照片和视频放在 `photos` 桶（单个文件最大 50MB） |
+| `vendor/qrcode.js` | 二维码生成（Kazuhiko Arase 的 qrcode-generator，MIT 协议）。只在券背面有视频时才加载，扫码打开 `/?c=第几格` 看完整视频 |
 | `supabase-shim.js` | 登录页，以及把数据库 / 照片接到 Supabase |
 | `config.js` | Supabase 地址和 publishable key |
 | `supabase/migrations/001_init.sql` | 表、权限、实时同步、照片 bucket |

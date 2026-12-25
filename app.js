@@ -1933,6 +1933,8 @@ document.addEventListener('keydown',e=>{
 function renderCorner(anim){
   const v=mount('v-corner',anim);
   v.append(h('div',{class:'page-h'},h('h1',{},'小角落')),h('p',{class:'muted',style:'margin:6px 0 30px'},'贴小纸条、封时间胶囊、列愿望清单——不属于哪一年的那些东西。'));
+  // the Christmas coupons: every cell scratched open on the card
+  const wal=gift().wallet();if(wal) v.append(wal);
   // notes
   const notes=[...S.notes].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
   v.append(h('div',{class:'block-h rv'},h('h2',{},'小纸条'),h('span',{class:'grow'}),h('button',{class:'btn primary',type:'button',onclick:openNote},'+ 贴一张')));
@@ -2348,7 +2350,9 @@ $('#site-save').onclick=async()=>{
 
 /* ---------- 圣诞刮刮乐 (gift.js) ---------- */
 let GIFT=null;
-function gift(){return GIFT||(GIFT=window.Gift({S,h,run,toast,need,Snd,REDUCE,whoName,bkOpen,bkClosed,twoStep,openStory,changed:()=>{if(S.view==='home') renderHome(false);else if(S.view==='quiz') renderQuizView();}}));}
+function gift(){return GIFT||(GIFT=window.Gift({S,h,run,toast,need,Snd,REDUCE,whoName,bkOpen,bkClosed,twoStep,openStory,prepImage,blobUrl,thumbUrl,
+  sign:ids=>window.claude&&window.claude.sign?window.claude.sign(ids):Promise.resolve(),
+  changed:()=>{if(S.view==='home') renderHome(false);else if(S.view==='quiz') renderQuizView();else if(S.view==='corner') renderCorner(false);}}));}
 /* ---------- 听的歌 / 看的剧 (media.js) ---------- */
 let MD=null;
 function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,CUR_YEAR,whoName,noteRows,grow,changed:rerender}));}

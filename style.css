@@ -1258,6 +1258,54 @@ dialog.gift-dlg::backdrop{background:radial-gradient(circle at 50% 32%,rgba(70,2
 .gp-opt p{margin:3px 0 0;font-size:13px;color:#6b5040;line-height:1.45}
 .gp-opt-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:7px}
 .gp-opt-a .btn{margin:0}
+.gp-card .gp-save{grid-column:1/-1;justify-self:end;margin-top:6px}
+dialog.coupon-dlg{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:#fff;overflow:hidden}
+dialog.coupon-dlg::backdrop{background:rgba(10,7,14,.9);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+.cp-wrap{height:100%;display:grid;place-content:center;justify-items:center;gap:12px;padding:58px 16px max(20px,env(safe-area-inset-bottom));overflow:auto;box-sizing:border-box}
+.cp-stage{perspective:1400px;position:relative;display:grid;place-items:center}
+.cp-stage.thud{animation:cp-thud .38s ease-out}
+@keyframes cp-thud{0%{transform:none}30%{transform:translateY(6px) scale(.985)}62%{transform:translateY(-2px)}100%{transform:none}}
+.cp-card{position:relative;width:min(84vw,380px,calc((100vh - 260px)*.72));aspect-ratio:1080/1500;transform-style:preserve-3d;transition:transform .7s cubic-bezier(.2,.85,.3,1.12),opacity .3s;touch-action:none;cursor:grab;outline:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.cp-card.drag{transition:none;cursor:grabbing}
+.cp-card.loading{opacity:0}
+.cp-face{position:absolute;inset:0;border-radius:5.2%/3.75%;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 18px 44px rgba(0,0,0,.5);background:#3a2a22}
+.cp-back{transform:rotateY(180deg)}
+.cp-card:focus-visible .cp-face{box-shadow:0 0 0 3px #fff,0 18px 44px rgba(0,0,0,.5)}
+.cp-img{display:block;width:100%;height:100%;object-fit:cover;pointer-events:none;-webkit-touch-callout:none}
+.cp-glare{position:absolute;inset:0;pointer-events:none;background:linear-gradient(105deg,transparent 34%,rgba(255,255,255,.42) 48%,rgba(255,255,255,0) 61%);background-size:260% 100%;background-position:var(--g,50%) 0;mix-blend-mode:soft-light;transition:background-position .7s}
+.cp-card.drag .cp-glare{transition:none}
+.cp-stamp{position:absolute;pointer-events:none;opacity:.9;animation:cp-stamp .6s cubic-bezier(.3,1.4,.5,1) both}
+@keyframes cp-stamp{0%{transform:scale(2.8) rotate(-18deg);opacity:0}48%{transform:scale(.9) rotate(2deg);opacity:.95}72%{transform:scale(1.05)}100%{transform:scale(1);opacity:.9}}
+.cp-stamp-bg{position:absolute;aspect-ratio:1;border-radius:50%;background:#fffaf0;pointer-events:none;opacity:0;animation:cp-cover .01s .3s forwards}
+@keyframes cp-cover{to{opacity:1}}
+.cp-wait{position:absolute;inset:0;display:grid;place-items:center;color:rgba(255,255,255,.8);font-size:15px;pointer-events:none}
+.cp-x{position:absolute;top:max(12px,env(safe-area-inset-top));right:14px;z-index:4;width:42px;height:42px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;font-size:26px;line-height:1;cursor:pointer}
+.cp-hint{margin:2px 0 0;font-size:12.5px;color:rgba(255,255,255,.6)}
+.cp-status{margin:0;font-size:14px;color:rgba(255,255,255,.92);text-align:center;min-height:1.4em}
+.cp-status.ok{color:#9be3b8}
+.cp-acts{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:440px}
+.coupon-dlg .btn{background:#fff;color:#3b2a20;border:0}
+.coupon-dlg .btn.primary{background:#c9343a;color:#fff}
+.coupon-dlg .btn.armed{background:#ffe08a;color:#5a3a00}
+.coupon-dlg .btn:disabled{opacity:.5}
+.cp-pick{position:absolute;inset:0;z-index:3;background:rgba(10,7,14,.97);display:grid;place-content:center;justify-items:center;gap:12px;padding:20px}
+.cp-video{display:block;max-width:min(92vw,560px);max-height:66vh;border-radius:12px;background:#000}
+.cp-pick-tip{margin:0;max-width:420px;color:rgba(255,255,255,.82);font-size:14px;text-align:center;line-height:1.5}
+.cp-pick-acts{display:flex;gap:10px}
+.cwallet{margin-bottom:54px}
+.cw-sub{margin:-6px 0 14px;font-size:13.5px}
+.cw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.cw-tile{position:relative;display:flex;align-items:center;gap:10px;min-height:64px;padding:12px 12px 12px 16px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;overflow:hidden;font:inherit;transition:transform .15s}
+.cw-tile:active{transform:scale(.98)}
+.cw-tile::before{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c)}
+.cw-ic{font-size:26px;line-height:1;flex:none}
+.cw-t{display:grid;gap:2px;min-width:0}
+.cw-t b{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cw-t small{font-size:12px;color:var(--muted)}
+.cw-tile.done small{color:var(--ok)}
+.cw-ph{flex:none;width:38px;height:38px;object-fit:cover;border-radius:3px;border:3px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.25);transform:rotate(-4deg)}
+.cw-t small{white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.cp-card,.cp-glare{transition:none}.cp-stamp{animation:none}.cp-stamp-bg{animation:none;opacity:1}.cp-stage.thud{animation:none}}
 /* the card is paper whatever the theme: its buttons get paper colours too */
 .gp-card .btn{background:#fff;color:#3b2a20;border:1.5px solid #e2c99a;box-shadow:none}
 .gp-card .btn.primary{background:#c9343a;color:#fff;border-color:#c9343a}

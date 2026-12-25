@@ -22,7 +22,7 @@ const LINKS={quiz:'去答题 →',story:'播放年度回顾 →',album:'去相�
 const LINK_NAMES={'':'刮开后不跳转',quiz:'去「问答」',story:'播放年度回顾',album:'去相册',corner:'去小角落'};
 const BOX='<svg viewBox="0 0 48 48"><rect x="8" y="21" width="32" height="21" rx="3" fill="#2f9e63"/><rect x="8" y="21" width="32" height="5" fill="#000" opacity=".12"/><rect x="6" y="15" width="36" height="8" rx="2.5" fill="#3cbf7f"/><rect x="21" y="15" width="6" height="27" fill="#f5c542"/><path d="M24 15c-2.6-6.4-11.2-8.6-11.2-3.2 0 3.2 6.2 3.2 11.2 3.2zM24 15c2.6-6.4 11.2-8.6 11.2-3.2 0 3.2-6.2 3.2-11.2 3.2z" fill="#f5c542" stroke="#d39c12" stroke-width="1.2" stroke-linejoin="round"/><circle cx="24" cy="15" r="2.6" fill="#e2a91f"/></svg>';
 
-const G={loaded:false,exists:false,raw:{},sig:'',tick:0,wasOpen:null,dlg:null,ed:null,saving:Promise.resolve()};
+const G={loaded:false,exists:false,raw:{},sig:'',tick:0,wasOpen:null,dlg:null,ed:null,saving:Promise.resolve(),cd:null,pdone:{},signTried:new Set(),deep:false};
 let B=null; /* the ticket while it is open */
 
 /* ---------- the data ---------- */
@@ -47,8 +47,19 @@ function sync(data){
   const d=doc();
   if(B&&!B.preview&&G.dlg.open) remote(boardOf(d));
   if(G.ed&&G.ed.open) edState();
-  const sig=JSON.stringify([shown(d),opened(d),boardOf(d),d.before,d.unlock]);
+  /* used on the other phone while this one shows the same coupon */
+  if(CP&&!CP.pv&&!CP.busy&&G.cd&&G.cd.dlg.open&&JSON.stringify(doneOf(CP.k,false))!==CP.sig) paint(false).then(()=>{status();paintActs();});
+  const sig=JSON.stringify([shown(d),opened(d),boardOf(d),d.before,d.unlock,d.done||null]);
   if(sig!==G.sig){G.sig=sig;changed();}
+  /* a scanned code: …/?c=5 opens that coupon (and plays its video) */
+  if(!G.deep&&G.exists){
+    G.deep=true;const c=new URLSearchParams(location.search).get('c');
+    if(c!=null){
+      try{history.replaceState(history.state,'',location.pathname+location.hash);}catch(e){}
+      const k=/^\d$/.test(c)?+c:-1;
+      if(k>=0&&(boardOf(d).includes(k)||(d.done||{})[k])) setTimeout(()=>openCoupon(k,{play:true,pv:false}),400);
+    }
+  }
 }
 
 /* ---------- the button on the home page ---------- */
@@ -119,7 +130,7 @@ function build(){
 const q=s=>G.dlg.querySelector(s),qa=s=>[...G.dlg.querySelectorAll(s)];
 
 function open(preview,cells){
-  build();
+  build();if(preview) G.pdone={};
   const d=doc(),y=new Date(unlockAt(d)).getFullYear()||new Date().getFullYear(),t=new Date(unlockAt(d));
   B={preview:!!preview,cells:cells||cellsOf(d),board:preview?Array(N).fill(null):boardOf(d),temp:Array(N).fill(null),choice:preview?{}:{...(d.choice||{})},
     locked:!preview&&!opened(d),rects:[],w:0,h:0,ptr:new Map(),brush:26,buzz:0};
@@ -144,7 +155,7 @@ function paintCells(){
   });
 }
 function paintCount(){
-  const n=B.board.filter(x=>x!=null).length;q('.gt-n').textContent=n===N?'9 格全部刮开 · 圣诞快乐！':'已刮开 '+n+' / 9';q('.gt-n').classList.toggle('all',n===N);
+  const n=B.board.filter(x=>x!=null).length;q('.gt-n').textContent=n===N?'9 格全部刮开 · 圣诞快乐！券都收在「小角落」':'已刮开 '+n+' / 9 · 刮开的券收在「小角落」';q('.gt-n').classList.toggle('all',n===N);
   if(!B.locked) q('.gt-hint').textContent=n===N?'点格子可以再看一遍':'用手指刮开银色涂层';
 }
 function setLock(){q('.gt-lock').hidden=!B.locked;q('.gt-lock').classList.remove('opening');q('.gt-board').classList.toggle('locked',B.locked);q('.gt-hint').textContent=B.locked?'到点才能刮':'用手指刮开银色涂层';if(B.locked) paintLock();}
@@ -282,7 +293,8 @@ function showPrize(i,fresh){
   q('.gift-prize').replaceChildren(h('div',{class:'gp-card'+(c.big?' big':'')+(fresh?' fresh':'')},
     h('span',{class:'gp-ic','aria-hidden':'true'},c.icon||'🎁'),
     h('div',{class:'gp-t'},c.big?h('span',{class:'gp-star'},'⭐ 大奖'):null,h('b',{},fill(c.title)||'谢谢惠顾'),c.note?h('p',{},fill(c.note)):null),go,
-    opts(c,k,i)));
+    opts(c,k,i),
+    h('button',{class:'btn small gp-save',type:'button',onclick:()=>openCoupon(k)},'🎟️ 看看这张券')));
   if(fresh) B.showCard=true; /* brought into view once the finger lifts */
 }
 /* a cell can offer a choice (which dance): each option has a few words, a video to look at, and a 就这个 that is kept */
@@ -294,6 +306,396 @@ function opts(c,k,i){
     h('div',{class:'gp-opt-a'},
       o.url?h('a',{class:'btn small',href:o.url,target:'_blank',rel:'noopener'},'看看是什么舞 ↗'):null,
       h('button',{class:'btn small'+(picked===n?' primary':''),type:'button',onclick:()=>choose(k,n,i)},picked===n?'✓ 就跳这个':'选这个')))));
+}
+/* ---------- every prize is also a coupon: a card that turns over, kept in 小角落 ----------
+   正面：这一格是什么。背面：用完以后贴的照片（或视频的一帧）和一个二维码：有视频时它是真的，扫了能看完整视频。
+   核销 = 背面贴上照片或视频；贴好以后卡片翻回正面，盖下「已核销」的章。
+   记在 gift 那一行的 done[第几格内容] = {img, video?, at}；文件和别的照片一样放在 photos 桶里。 */
+const PAL=[['#c9343a','#7d1d24'],['#2f7a55','#173f2c'],['#3d6fb6','#1f3a66'],['#8a4fb8','#4b2669'],['#d07a1f','#7a4410'],
+  ['#c2457a','#6e2143'],['#22808a','#10454b'],['#6b7a2a','#353d14'],['#b5532d','#5e2913']]; /* one colour pair per cell: no two coupons alike */
+const SERIF='"Noto Serif SC","Songti SC","STSong",serif',HAND='"Ma Shan Zheng","Kaiti SC","STKaiti",cursive',EMO='"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+const VMAX=50*1048576; /* the most the storage takes in one file */
+const STAMP={x:810,y:1196}; /* the middle of the stamp on the front picture (1080 × 1500) */
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+const today=()=>{const t=new Date();return t.getFullYear()+'-'+two(t.getMonth()+1)+'-'+two(t.getDate());};
+const dot=s=>String(s||'').replace(/-/g,'.');
+const mdText=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?(+m[2])+' 月 '+(+m[3])+' 日':'';};
+const SITE=()=>/^https?:/.test(location.origin)?location.origin:'https://csh-n-ljh.vercel.app';
+const doneOf=(k,pv)=>(pv?(G.pdone||{}):(doc().done||{}))[k]||null;
+const signFor=async ids=>{ids=ids.filter(Boolean);if(ids.length&&A.sign) try{await A.sign(ids);}catch(e){console.warn(e);}};
+function seeded(n){let a=n>>>0;return ()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296;};}
+function fakeQR(c,x,y,size,seed){ /* looks like a QR code and says nothing at all */
+  const n=25,m=size/n,r=seeded(seed),ink='#2b1d14';
+  c.fillStyle='#fff';c.fillRect(x-m*1.5,y-m*1.5,size+m*3,size+m*3);c.fillStyle=ink;
+  const near=(i,j)=>(i<8&&j<8)||(i>=n-8&&j<8)||(i<8&&j>=n-8);
+  for(let i=0;i<n;i++) for(let j=0;j<n;j++){if(near(i,j)) continue;if(i===6||j===6?(i+j)%2===0:r()<.5) c.fillRect(x+i*m,y+j*m,m+.6,m+.6);}
+  for(const [fx,fy] of [[0,0],[n-7,0],[0,n-7]]){c.fillStyle=ink;c.fillRect(x+fx*m,y+fy*m,7*m,7*m);c.fillStyle='#fff';c.fillRect(x+(fx+1)*m,y+(fy+1)*m,5*m,5*m);c.fillStyle=ink;c.fillRect(x+(fx+2)*m,y+(fy+2)*m,3*m,3*m);}
+}
+let QRL=null; /* the real QR encoder (vendor/qrcode.js, MIT) is fetched only when a coupon has a video */
+const loadQR=()=>QRL||(QRL=window.qrcode?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/qrcode.js';s.onload=ok;s.onerror=()=>{QRL=null;no(new Error('qr'));};document.head.append(s);}));
+function realQR(c,x,y,size,text){
+  const qr=window.qrcode(0,'M');qr.addData(text);qr.make();
+  const n=qr.getModuleCount(),m=Math.floor(size/n),o=Math.floor((size-m*n)/2),ink='#2b1d14';
+  c.fillStyle='#fff';c.fillRect(x-12,y-12,size+24,size+24);c.fillStyle=ink;
+  for(let r=0;r<n;r++) for(let q2=0;q2<n;q2++) if(qr.isDark(r,q2)) c.fillRect(x+o+q2*m,y+o+r*m,m,m);
+}
+const NOSTART='，。、：；！？）」』》…,.!?:;)%',SOFT='，。、：；！？,.!?:;';
+function lines(c,text,maxW,max){ /* even lines, no comma at a line start, and a break after a comma when one is close */
+  const chars=[...String(text||'')];if(!chars.length) return [];
+  const wid=a=>c.measureText(a.join('')).width;
+  const greedy=w=>{
+    const out=[];let line=[];
+    for(const ch of chars){
+      if(line.length&&wid([...line,ch])>w&&!NOSTART.includes(ch)){
+        let cut=-1;for(let j=line.length-1;j>=Math.max(1,line.length-6);j--) if(SOFT.includes(line[j])){cut=j+1;break;}
+        if(cut>0&&cut<line.length&&wid(line.slice(0,cut))>=w*.6){out.push(line.slice(0,cut));line=[...line.slice(cut),ch];}
+        else{out.push(line);line=[ch];}
+      }else line.push(ch);
+    }
+    if(line.length) out.push(line);return out;
+  };
+  let out=greedy(maxW);
+  if(out.length>1&&(!max||out.length<=max)){const n=out.length;let w=wid(chars)/n;while(w<maxW&&greedy(w).length>n) w+=6;out=greedy(Math.min(w,maxW));}
+  out=out.map(a=>a.join(''));
+  if(max&&out.length>max){out=out.slice(0,max);out[max-1]=[...out[max-1]].slice(0,-1).join('')+'…';}
+  return out;
+}
+function fitFont(c,text,weight,size,family,maxW,min){let s=size;c.font=weight+' '+s+'px '+family;while(s>min&&c.measureText(text).width>maxW){s-=4;c.font=weight+' '+s+'px '+family;}}
+async function fontsFor(text){ /* only the pieces of the web fonts these characters need; never wait more than 3 s */
+  try{await Promise.race([Promise.all(['900 50px','700 92px','700 44px','500 42px'].map(f=>document.fonts.load(f+' "Noto Serif SC"',text)).concat(document.fonts.load('58px "Ma Shan Zheng"',text))),wait(3000)]);}catch(e){}
+}
+function hexA(hex,a){const n=parseInt(hex.slice(1),16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')';}
+function serial(k){const t=new Date(unlockAt(doc())),y=t.getFullYear()||2026;return {y,no:'No. '+y+two(t.getMonth()+1)+two(t.getDate())+'-'+two(k+1)};}
+/* the paper both sides share: same colours, the same notches at the same height, so turning it over looks like one ticket */
+function base(c,k,big,back){
+  const W=1080,H=1500,[p1,p2]=big?['#e6b422','#8a5a00']:PAL[k%PAL.length],r=seeded(k*97+(back?7:2026));
+  const bg=c.createLinearGradient(back?W:0,0,back?0:W,H);bg.addColorStop(0,p1);bg.addColorStop(1,p2);c.fillStyle=bg;c.fillRect(0,0,W,H);
+  c.fillStyle='rgba(255,255,255,.13)';for(let i=0;i<80;i++){c.beginPath();c.arc(r()*W,r()*H,2+r()*8,0,TAU);c.fill();}
+  const X=70,Y=90,TW=W-140,TH=H-180,cut=Y+Math.round(TH*.69);
+  c.save();c.shadowColor='rgba(0,0,0,.35)';c.shadowBlur=44;c.shadowOffsetY=20;round(c,{x:X,y:Y,w:TW,h:TH},38);c.fillStyle='#fffaf0';c.fill();c.restore();
+  c.save();c.setLineDash([12,10]);c.lineWidth=3;c.strokeStyle=big?'rgba(200,150,20,.6)':'rgba(201,52,58,.3)';round(c,{x:X+22,y:Y+22,w:TW-44,h:TH-44},26);c.stroke();c.restore();
+  c.fillStyle=bg;for(const cx of [X,X+TW]){c.beginPath();c.arc(cx,cut,36,0,TAU);c.fill();} /* the notches of a tear-off stub */
+  c.save();c.setLineDash([16,13]);c.lineWidth=3;c.strokeStyle='rgba(120,80,40,.35)';c.beginPath();c.moveTo(X+60,cut);c.lineTo(X+TW-60,cut);c.stroke();c.restore();
+  c.textAlign='center';c.textBaseline='alphabetic';
+  return {X,Y,TW,TH,cut,mid:W/2,p1,p2};
+}
+function stampCv(at){ /* the 已核销 stamp, a little worn like real ink; the same picture lands in the animation and on the saved front */
+  const s=240,cv=document.createElement('canvas');cv.width=cv.height=s;const c=cv.getContext('2d');
+  c.translate(s/2,s/2);c.rotate(-.22);c.strokeStyle=c.fillStyle='#c9343a';c.textAlign='center';c.textBaseline='alphabetic';
+  c.lineWidth=8;c.beginPath();c.arc(0,0,104,0,TAU);c.stroke();c.lineWidth=3;c.beginPath();c.arc(0,0,88,0,TAU);c.stroke();
+  c.font='900 44px '+SERIF;c.fillText('已核销',0,16);c.font='700 22px '+SERIF;c.fillText(dot(at),0,-40);c.fillText(whoName(0)+' 确认',0,60);
+  c.setTransform(1,0,0,1,0,0);c.globalCompositeOperation='destination-out';const r=seeded(String(at).split('').reduce((a,ch)=>a+ch.charCodeAt(0),7));
+  for(let i=0;i<220;i++){c.globalAlpha=.2+r()*.55;c.beginPath();c.arc(r()*s,r()*s,.5+r()*2.4,0,TAU);c.fill();}
+  return cv;
+}
+function optLineOf(cc,pick){
+  const opts=Array.isArray(cc.opts)?cc.opts:[];if(!opts.length) return '';
+  return pick!=null&&opts[pick]?'你选了：'+String.fromCharCode(65+pick)+'. '+opts[pick].name:'二选一：'+opts.map((o,j)=>String.fromCharCode(65+j)+'. '+o.name).join('　');
+}
+async function drawFront(k,cc,pick,dn){
+  const cv=document.createElement('canvas');cv.width=1080;cv.height=1500;const c=cv.getContext('2d');
+  const title=fill(cc.title)||'谢谢惠顾',note=fill(cc.note||''),optLine=optLineOf(cc,pick),{y,no}=serial(k);
+  await fontsFor('0123456789 圣诞刮刮乐凭此券兑换永久有效待核销完成后盖章大奖确认已·'+title+note+optLine+whoName(0)+whoName(1));
+  const {X,Y,TW,cut,mid,p1}=base(c,k,cc.big,false);
+  c.fillStyle=cc.big?'#b8860b':p1;c.font='900 50px '+SERIF;c.fillText(y+' · 圣诞刮刮乐',mid,Y+120);
+  c.fillStyle='#a8896f';c.font='500 30px ui-monospace,Menlo,monospace';c.fillText(no,mid,Y+172);
+  if(cc.big){c.save();c.fillStyle='#ffe08a';round(c,{x:X+TW-230,y:Y+54,w:170,h:62},31);c.fill();c.fillStyle='#8a5a00';c.font='700 34px '+SERIF;c.fillText('⭐ 大奖',X+TW-145,Y+97);c.restore();}
+  c.font='210px '+EMO;c.fillText(cc.icon||'🎁',mid,Y+450);
+  c.fillStyle=cc.big?'#a8740a':'#c9343a';fitFont(c,title,'700',92,SERIF,TW-160,48);c.fillText(title,mid,Y+600);
+  let ny=Y+690;c.fillStyle='#6b5040';c.font='500 42px '+SERIF;
+  for(const l of lines(c,note,TW-180,optLine?2:3)){c.fillText(l,mid,ny);ny+=62;}
+  if(optLine){c.fillStyle='#2f7a55';fitFont(c,optLine,'700',44,SERIF,TW-160,28);c.fillText(optLine,mid,Math.min(ny+20,cut-40));}
+  c.textAlign='left';c.fillStyle='#4a3428';c.font='58px '+HAND;c.fillText('To '+whoName(1),X+70,cut+130);c.fillText('From '+whoName(0),X+70,cut+215);
+  c.fillStyle='#a8896f';c.font='500 30px '+SERIF;c.fillText('凭此券兑换 · 永久有效',X+70,cut+300);
+  if(dn){c.globalAlpha=.9;c.drawImage(stampCv(dn.at),STAMP.x-120,STAMP.y-120);c.globalAlpha=1;}
+  else{ /* the empty place where the stamp will come down */
+    c.save();c.setLineDash([10,9]);c.lineWidth=3;c.strokeStyle='rgba(120,80,40,.32)';c.beginPath();c.arc(STAMP.x,STAMP.y,96,0,TAU);c.stroke();c.restore();
+    c.textAlign='center';c.fillStyle='rgba(120,80,40,.5)';c.font='700 34px '+SERIF;c.fillText('待核销',STAMP.x,STAMP.y+6);
+    c.font='500 20px '+SERIF;c.fillText('完成后盖章',STAMP.x,STAMP.y+40);
+  }
+  return cv;
+}
+async function photoOf(dn,pv){ /* the picture on the back, read as a blob so the canvas can still be saved */
+  if(!dn) return null;
+  let url=pv?dn.imgUrl:'';
+  if(!pv&&dn.img){if(!A.blobUrl(dn.img)) await signFor([dn.img]);url=A.blobUrl(dn.img);}
+  if(!url) return null;
+  try{
+    const b=await fetch(url).then(r=>{if(!r.ok) throw new Error(String(r.status));return r.blob();});
+    const u=URL.createObjectURL(b),im=new Image();im.src=u;await im.decode();setTimeout(()=>URL.revokeObjectURL(u),2000);return im;
+  }catch(e){console.warn('coupon photo',e);return null;}
+}
+async function drawBack(k,cc,dn,pv){
+  const cv=document.createElement('canvas');cv.width=1080;cv.height=1500;const c=cv.getContext('2d');
+  const video=!!(dn&&(dn.video||dn.videoUrl)),{y,no}=serial(k);
+  const [img]=await Promise.all([photoOf(dn,pv),fontsFor('0123456789 核销记录完成以后拍一张贴在这里等你来核销于已经用掉啦扫右边的码看完整视频把照片或贴在这面扫不出来的直接找·.'+whoName(0)+whoName(1)),video?loadQR().catch(()=>{}):null]);
+  const {X,Y,TW,cut,mid,p1}=base(c,k,cc.big,true);
+  c.fillStyle=cc.big?'#b8860b':p1;c.font='900 50px '+SERIF;c.fillText('核销记录',mid,Y+120);
+  c.fillStyle='#a8896f';c.font='500 30px ui-monospace,Menlo,monospace';c.fillText(no,mid,Y+172);
+  /* a polaroid, taped on */
+  const fw=540,fh=616,ph=480,py=-fh/2+30;
+  c.save();c.translate(mid,Y+560);c.rotate((k%2?1:-1)*.04);
+  c.save();c.shadowColor='rgba(60,30,10,.3)';c.shadowBlur=30;c.shadowOffsetY=14;c.fillStyle='#fff';c.fillRect(-fw/2,-fh/2,fw,fh);c.restore();
+  if(img){
+    const s=Math.max(ph/img.naturalWidth,ph/img.naturalHeight),dw=img.naturalWidth*s,dh=img.naturalHeight*s;
+    c.save();c.beginPath();c.rect(-ph/2,py,ph,ph);c.clip();c.drawImage(img,-ph/2+(ph-dw)/2,py+(ph-dh)/2,dw,dh);c.restore();
+    if(video){c.fillStyle='rgba(0,0,0,.42)';c.beginPath();c.arc(0,py+ph/2,60,0,TAU);c.fill();c.fillStyle='#fff';c.beginPath();c.moveTo(-18,py+ph/2-30);c.lineTo(32,py+ph/2);c.lineTo(-18,py+ph/2+30);c.closePath();c.fill();}
+  }else{
+    c.fillStyle=dn?'#ece4da':'#f4ece1';c.fillRect(-ph/2,py,ph,ph);
+    c.save();c.setLineDash([12,10]);c.lineWidth=3;c.strokeStyle='rgba(120,80,40,.3)';c.strokeRect(-ph/2+18,py+18,ph-36,ph-36);c.restore();
+    c.fillStyle='#a08a74';c.font='110px '+EMO;c.fillText(dn?'🖼️':'📷',0,py+ph/2-10);
+    c.font='500 34px '+SERIF;c.fillText(dn?'照片还在路上':'完成以后',0,py+ph/2+70);if(!dn) c.fillText('拍一张贴在这里',0,py+ph/2+118);
+  }
+  c.fillStyle=hexA(p1,.5);for(const s of [-1,1]){c.save();c.translate(s*(fw/2-44),-fh/2+4);c.rotate(s*.5);c.fillRect(-70,-21,140,42);c.restore();}
+  c.fillStyle='#4a3428';c.font='46px '+HAND;c.fillText(dn?dot(dn.at)+' 已完成':'等你来核销',0,fh/2-38);
+  c.restore();
+  /* the stub: when it was used, and the code */
+  const qs=230,qx=X+TW-70-qs,qy=cut+62;
+  c.textAlign='left';c.fillStyle='#4a3428';c.font='50px '+HAND;c.fillText(dn?'核销于 '+dot(dn.at):'核销于 ____ . __ . __',X+70,cut+130);
+  c.fillStyle='#8a7262';c.font='500 30px '+SERIF;
+  let ly=cut+200;for(const l of lines(c,dn?(video?'扫右边的码，看完整视频':'这一张已经用掉啦'):'完成以后，把照片或视频贴在这面',qx-X-70-40,2)){c.fillText(l,X+70,ly);ly+=44;}
+  c.fillStyle='#a8896f';c.font='500 26px '+SERIF;c.fillText('To '+whoName(1)+' · From '+whoName(0),X+70,cut+318);
+  let real=false;
+  if(video&&window.qrcode){try{realQR(c,qx,qy,qs,SITE()+'/?c='+k);real=true;}catch(e){console.warn('qr',e);}}
+  if(!real) fakeQR(c,qx,qy,qs,k*131+y);
+  c.textAlign='center';c.fillStyle='#a8896f';c.font='500 24px '+SERIF;c.fillText(real?'扫码看完整视频':'扫不出来的，直接找'+whoName(0),qx+qs/2,qy+qs+48);
+  return cv;
+}
+const IOS=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+async function saveCoupon(blob,name){
+  const file=new File([blob],name,{type:'image/png'});
+  if(IOS&&navigator.canShare&&navigator.canShare({files:[file]})){ /* iPhone: the share sheet's 存储图像 puts it in Photos */
+    try{await navigator.share({files:[file]});return;}catch(e){if(e&&e.name==='AbortError') return;}
+  }
+  const url=URL.createObjectURL(blob),a=h('a',{href:url,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+
+/* ---------- the coupon window: a card that turns over ---------- */
+let CP=null; /* the coupon on the screen: {k, pv (from 试刮一下: nothing is saved), ry/rx (degrees), face (0 front, 1 back), blobs} */
+function cpBuild(){
+  if(G.cd) return G.cd;
+  const front=h('img',{class:'cp-img',alt:'券的正面',draggable:'false'}),back=h('img',{class:'cp-img',alt:'券的背面',draggable:'false'});
+  const fFace=h('div',{class:'cp-face cp-front'},front,h('i',{class:'cp-glare'})),bFace=h('div',{class:'cp-face cp-back'},back,h('i',{class:'cp-glare'}));
+  const card=h('div',{class:'cp-card loading',tabindex:'0',role:'button','aria-label':'点一下翻面'},fFace,bFace);
+  const waitEl=h('div',{class:'cp-wait'},'正在印这张券…'),stage=h('div',{class:'cp-stage'},card,waitEl);
+  const st=h('p',{class:'cp-status','aria-live':'polite'}),acts=h('div',{class:'cp-acts'}),file=h('input',{type:'file',accept:'image/*,video/*',hidden:true});
+  const x=h('button',{class:'cp-x',type:'button','aria-label':'关闭'},'×');
+  const wrap=h('div',{class:'cp-wrap'},stage,h('p',{class:'cp-hint'},'点一下翻面 · 按住可以转一转'),st,acts);
+  const dlg=h('dialog',{class:'coupon-dlg',id:'couponDlg','aria-label':'圣诞券'},x,wrap,file);
+  document.body.append(dlg);
+  x.onclick=()=>dlg.close();
+  dlg.addEventListener('click',e=>{if(e.target===dlg||e.target===wrap) dlg.close();});
+  dlg.addEventListener('close',()=>{
+    const was=CP;CP=null;
+    dlg.querySelectorAll('.cp-pick').forEach(b=>b.__end?b.__end(null):b.remove());
+    if(was){(was.urls||[]).forEach(u=>URL.revokeObjectURL(u));if(!was.pv) bkClosed('couponDlg');}
+    card.classList.add('loading');waitEl.hidden=false;
+  });
+  /* turning it: drag sideways to spin it, let go and it settles on a side; a tap turns it over */
+  card.addEventListener('pointerdown',e=>{
+    if(!CP||e.button>0) return;try{card.setPointerCapture(e.pointerId);}catch(er){}
+    const t=performance.now();CP.p={x:e.clientX,y:e.clientY,ry:CP.ry,moved:false,vx:0,lx:e.clientX,lt:t};
+  });
+  card.addEventListener('pointermove',e=>{
+    const p=CP&&CP.p;if(!p) return;const dx=e.clientX-p.x,dy=e.clientY-p.y;
+    if(!p.moved&&Math.hypot(dx,dy)>7) p.moved=true;if(!p.moved) return;
+    const t=performance.now();p.vx=(e.clientX-p.lx)/Math.max(1,t-p.lt);p.lx=e.clientX;p.lt=t;
+    CP.ry=p.ry+dx*.6;CP.rx=Math.max(-14,Math.min(14,-dy*.12));setRot(false);
+  });
+  const end=()=>{
+    const p=CP&&CP.p;if(!p) return;CP.p=null;
+    if(!p.moved){flip(1);return;}
+    let snap=Math.round(CP.ry/180)*180;
+    if(Math.abs(p.vx)>.45&&snap===Math.round(p.ry/180)*180) snap+=p.vx>0?180:-180; /* a flick turns it over even when it did not get halfway */
+    CP.ry=snap;CP.rx=0;setRot(true);
+  };
+  card.addEventListener('pointerup',end);card.addEventListener('pointercancel',end);
+  card.addEventListener('keydown',e=>{
+    if(!CP) return;
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();flip(1);}
+    else if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();flip(e.key==='ArrowRight'?1:-1);}
+  });
+  file.addEventListener('change',()=>{const f=file.files&&file.files[0];file.value='';if(f) attach(f);});
+  G.cd={dlg,card,front,back,fFace,bFace,waitEl,stage,st,acts,file};
+  return G.cd;
+}
+function setRot(anim){
+  const c=G.cd.card;c.classList.toggle('drag',!anim);
+  c.style.transform='rotateX('+CP.rx.toFixed(2)+'deg) rotateY('+CP.ry.toFixed(2)+'deg)';
+  c.style.setProperty('--g',(50+Math.sin(CP.ry*Math.PI/180)*45).toFixed(1)+'%'); /* the shine slides across as it turns */
+  const a=((CP.ry%360)+360)%360,f=a>90&&a<270?1:0;
+  if(f!==CP.face){CP.face=f;paintActs();}
+}
+function flip(d){CP.ry=(Math.round(CP.ry/180)+(d<0?-1:1))*180;CP.rx=0;setRot(true);}
+function flipTo(f){const cur=Math.round(CP.ry/180);CP.ry=(((cur%2)+2)%2===f?cur:cur+1)*180;CP.rx=0;setRot(true);}
+function cpData(){
+  const k=CP.k,pvB=CP.pv&&B&&B.preview,cells=pvB?B.cells:cellsOf(doc()),choice=pvB?(B.choice||{}):(doc().choice||{});
+  return {cc:cells[k]||cellsOf(doc())[k],pick:choice[k],dn:doneOf(k,CP.pv)};
+}
+const blobOf=cv=>new Promise(r=>cv.toBlob(r,'image/png'));
+async function setImg(img,blob){ /* decoded before it is shown, so nothing blinks */
+  const u=URL.createObjectURL(blob),t=new Image();t.src=u;try{await t.decode();}catch(e){}
+  const old=img.dataset.u;img.src=u;img.dataset.u=u;if(old) setTimeout(()=>URL.revokeObjectURL(old),1500);
+}
+async function paint(noStamp){
+  const me=CP;if(!me) return;
+  const {cc,pick,dn}=cpData();me.sig=JSON.stringify(dn);
+  const [f,b]=await Promise.all([drawFront(me.k,cc,pick,noStamp?null:dn),drawBack(me.k,cc,dn,me.pv)]);
+  const [fb,bb]=await Promise.all([blobOf(f),blobOf(b)]);
+  if(CP!==me||!fb||!bb) return;
+  me.blobs=[fb,bb];
+  await Promise.all([setImg(G.cd.front,fb),setImg(G.cd.back,bb)]);
+  if(CP!==me) return;
+  G.cd.waitEl.hidden=true;G.cd.card.classList.remove('loading');
+}
+function status(){
+  if(!CP) return;const dn=doneOf(CP.k,CP.pv);
+  G.cd.st.textContent=CP.busyMsg||(dn?'✓ 已完成 · '+mdText(dn.at)+'核销':'待核销 · 用完以后，在背面贴一张照片或视频');
+  G.cd.st.classList.toggle('ok',!!dn&&!CP.busyMsg);
+}
+function paintActs(){
+  if(!CP||!G.cd) return;const dn=doneOf(CP.k,CP.pv),busy=!!CP.busy;
+  const b=(label,fn,cls)=>h('button',{class:'btn'+(cls?' '+cls:''),type:'button',disabled:busy,onclick:fn},label);
+  const list=[];
+  if(!dn) list.push(b('📷 核销：贴照片或视频',pickFile,'primary'));
+  else{
+    if(dn.video||dn.videoUrl) list.push(b('▶ 看视频',()=>play(),'primary'));
+    list.push(b('换一张',pickFile));
+    const undo=b('撤销核销',null);twoStep(undo,unredeem);list.push(undo);
+  }
+  list.push(b(CP.face?'保存背面':'保存正面',saveFace));
+  G.cd.acts.replaceChildren(...list);
+}
+function busy(on,msg){if(!CP) return;CP.busy=on;CP.busyMsg=on?msg:'';status();paintActs();}
+async function openCoupon(k,o={}){
+  if(!Number.isInteger(k)||k<0||k>=N) return;
+  const pv=o.pv!=null?!!o.pv:!!(B&&B.preview&&G.dlg&&G.dlg.open);
+  if(!pv&&!G.loaded) return;
+  const cd=cpBuild();
+  if(CP) cd.dlg.close();
+  CP={k,pv,ry:REDUCE?0:-26,rx:0,face:0,blobs:[null,null],urls:[],busy:false,busyMsg:'',p:null,sig:''};
+  setRot(false);
+  cd.dlg.showModal();if(!pv) bkOpen('couponDlg',()=>cd.dlg.close());
+  status();paintActs();
+  const me=CP;await paint(false);if(CP!==me) return;
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{if(CP!==me) return;CP.ry=0;setRot(true);})); /* comes in with a little turn: it can be turned */
+  status();paintActs();
+  const dn=doneOf(k,pv);
+  if(o.play&&dn&&(dn.video||dn.videoUrl)){await wait(REDUCE?0:500);if(CP===me){flipTo(1);play();}}
+}
+function pickFile(){if(!CP||CP.busy) return;if(CP.face!==1) flipTo(1);G.cd.file.click();}
+/* a video: show it, let them stop on the moment they like, and keep that frame as the photo */
+function pickFrame(f){
+  return new Promise(res=>{
+    const url=URL.createObjectURL(f);
+    const v=h('video',{class:'cp-video',src:url,controls:true,playsinline:true,muted:true,preload:'auto'});v.muted=true;v.setAttribute('webkit-playsinline','');
+    const ok=h('button',{class:'btn primary',type:'button',disabled:true},'用这一帧当照片'),no=h('button',{class:'btn',type:'button'},'取消');
+    const tip=h('p',{class:'cp-pick-tip'},'拖到想要的画面停下，再点「用这一帧当照片」。整段视频也会一起存好');
+    const box=h('div',{class:'cp-pick'},tip,v,h('div',{class:'cp-pick-acts'},ok,no));
+    let fin=false;const end=bl=>{if(fin) return;fin=true;try{v.pause();}catch(e){}box.remove();URL.revokeObjectURL(url);res(bl);};
+    box.__end=end;
+    v.addEventListener('loadeddata',()=>{ok.disabled=false;try{if(v.currentTime<.05) v.currentTime=Math.min(.5,(v.duration||1)/3);}catch(e){}},{once:true});
+    v.addEventListener('error',()=>{tip.textContent='这个视频在这个浏览器里放不了：换个浏览器，或者先截一张图贴照片';ok.disabled=true;});
+    ok.onclick=()=>{
+      const w=v.videoWidth,hh=v.videoHeight;if(!w||!hh){toast('还没读到画面，等一下再点');return;}
+      const s=Math.min(1,2000/Math.max(w,hh)),c=document.createElement('canvas');c.width=Math.round(w*s);c.height=Math.round(hh*s);
+      c.getContext('2d').drawImage(v,0,0,c.width,c.height);c.toBlob(bl=>end(bl),'image/jpeg',.92);
+    };
+    no.onclick=()=>end(null);
+    G.cd.dlg.append(box);
+  });
+}
+function setDone(k,rec){
+  const d=doc(),done={...(d.done||{})};if(rec) done[k]=rec;else delete done[k];
+  G.raw={...d,cells:cellsOf(d),done};G.exists=true;const data={...G.raw};
+  return (G.saving=G.saving.then(()=>run(()=>S.db.doc('settings/gift').set(data),'')));
+}
+async function attach(f){
+  const me=CP;if(!me||me.busy) return;
+  const nm=f.name||'',isVid=/^video\//.test(f.type)||/\.(mov|mp4|m4v|webm)$/i.test(nm),isImg=/^image\//.test(f.type)||/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(nm);
+  if(!isVid&&!isImg){toast('只能贴照片或视频');return;}
+  if(isVid&&f.size>VMAX){toast('视频超过 50MB 了，剪短一点再贴');return;}
+  let still=f;
+  if(isVid){still=await pickFrame(f);if(!still||CP!==me) return;}
+  const was=doneOf(me.k,me.pv),first=!was;
+  busy(true,isVid?'正在贴上去…视频大一点，要等一会':'正在贴上去…');
+  try{
+    if(me.pv){ /* 试刮一下: only on this screen, nothing is uploaded */
+      const u1=URL.createObjectURL(still),u2=isVid?URL.createObjectURL(f):null;me.urls.push(u1);if(u2) me.urls.push(u2);
+      G.pdone={...(G.pdone||{}),[me.k]:{imgUrl:u1,videoUrl:u2,at:was&&was.at||today()}};
+    }else{
+      if(!S.assets||!S.db) throw new Error('云端还没连上，暂时不能上传');
+      const p=await A.prepImage(still instanceof File?still:new File([still],'frame.jpg',{type:still.type||'image/jpeg'}));
+      const up=await S.assets.upload(p.blob);
+      if(S.assets.addThumb) await S.assets.addThumb(up.id,p.thumb).catch(()=>{});
+      let vid=null;
+      if(isVid){const vb=f.type?f:new Blob([f],{type:/\.webm$/i.test(nm)?'video/webm':/\.(mp4|m4v)$/i.test(nm)?'video/mp4':'video/quicktime'});vid=(await S.assets.upload(vb)).id;}
+      const ok=await setDone(me.k,{img:up.id,...(vid?{video:vid}:{}),at:was&&was.at||today(),w:p.w,h:p.h});
+      if(!ok){S.assets.delete(up.id).catch(()=>{});if(vid) S.assets.delete(vid).catch(()=>{});throw new Error('');}
+      if(was){if(was.img) S.assets.delete(was.img).catch(()=>{});if(was.video) S.assets.delete(was.video).catch(()=>{});}
+      await signFor([up.id,'t-'+up.id,vid]);
+    }
+  }catch(e){busy(false);const m=e&&e.message||'';if(m) toast(m);else if(!e||!e.message) toast('没贴上，再试一次');console.error(e);return;}
+  if(CP!==me) return;
+  await paint(first); /* the photo is on the back; the front has no stamp yet the first time */
+  busy(false);
+  if(first){ /* then the card turns over and the stamp comes down */
+    await wait(REDUCE?0:900);if(CP!==me) return;flipTo(0);
+    await wait(REDUCE?0:700);if(CP!==me) return;await stampDown();
+  }
+  status();paintActs();
+}
+async function stampDown(){
+  const me=CP,dn=me&&doneOf(me.k,me.pv);if(!dn) return;
+  const im=h('img',{class:'cp-stamp',alt:'',src:stampCv(dn.at).toDataURL()}),under=h('i',{class:'cp-stamp-bg'}); /* under: plain paper over the 待核销 ring the moment the stamp hits */
+  im.style.left=((STAMP.x-120)/1080*100)+'%';im.style.top=((STAMP.y-120)/1500*100)+'%';im.style.width=(240/1080*100)+'%';
+  under.style.left=((STAMP.x-106)/1080*100)+'%';under.style.top=((STAMP.y-106)/1500*100)+'%';under.style.width=(212/1080*100)+'%';
+  G.cd.fFace.append(under,im);
+  setTimeout(()=>{if(CP!==me) return;vib(40);Snd.play('ok');G.cd.stage.classList.add('thud');},REDUCE?0:300);
+  await wait(REDUCE?0:750);
+  if(CP===me) await paint(false); /* the front now has the stamp printed on it, in the same place */
+  im.remove();under.remove();if(G.cd) G.cd.stage.classList.remove('thud');
+}
+async function play(){
+  const me=CP,dn=me&&doneOf(me.k,me.pv);if(!dn) return;
+  let url=me.pv?dn.videoUrl:'';
+  if(!me.pv&&dn.video){if(!A.blobUrl(dn.video)) await signFor([dn.video]);url=A.blobUrl(dn.video);}
+  if(!url||CP!==me){toast('视频还没准备好，等一下再试');return;}
+  const v=h('video',{class:'cp-video',src:url,controls:true,playsinline:true,preload:'auto'});v.setAttribute('webkit-playsinline','');
+  const box=h('div',{class:'cp-pick'},v,h('div',{class:'cp-pick-acts'},h('button',{class:'btn',type:'button',onclick:()=>{try{v.pause();}catch(e){}box.remove();}},'返回')));
+  G.cd.dlg.append(box);v.play().catch(()=>{});
+}
+async function unredeem(){
+  const me=CP,was=me&&doneOf(me.k,me.pv);if(!was) return;
+  if(me.pv){const p={...(G.pdone||{})};delete p[me.k];G.pdone=p;}
+  else{
+    busy(true,'正在撤销…');const ok=await setDone(me.k,null);busy(false);if(!ok) return;
+    if(was.img) S.assets.delete(was.img).catch(()=>{});if(was.video) S.assets.delete(was.video).catch(()=>{});
+  }
+  if(CP!==me) return;await paint(false);status();paintActs();toast('撤销了，这张又是待核销');
+}
+function saveFace(){
+  const me=CP,bl=me&&me.blobs[me.face];if(!bl){toast('还在印，等一下');return;}
+  const {cc}=cpData();
+  saveCoupon(bl,whoName(1)+'的圣诞券-'+String(fill(cc.title)||'券').replace(/[\\/:*?"<>|\s!！？?]+/g,'')+(me.face?'-背面':'')+'.png');
+}
+/* the coupons in 小角落: every cell scratched open, the ones still to use first */
+function wallet(){
+  if(!G.loaded) return null;
+  const d=doc(),ks=boardOf(d).filter(k=>k!=null);if(!ks.length) return null;
+  const cells=cellsOf(d),done=d.done||{},n=ks.filter(k=>done[k]).length;
+  const order=[...ks.filter(k=>!done[k]),...ks.filter(k=>done[k]).sort((a,b)=>String(done[b].at||'').localeCompare(String(done[a].at||'')))];
+  const want=order.filter(k=>done[k]&&done[k].img&&!A.thumbUrl(done[k].img)&&!G.signTried.has(done[k].img)).map(k=>done[k].img);
+  if(want.length){want.forEach(id=>G.signTried.add(id));signFor(want.flatMap(id=>[id,'t-'+id])).then(changed);}
+  return h('div',{class:'cwallet'},
+    h('div',{class:'block-h rv'},h('h2',{},'圣诞券包'),h('span',{class:'muted',style:'font-size:14px'},'已核销 '+n+' / '+ks.length)),
+    h('p',{class:'muted cw-sub rv'},'刮开的每一格都收在这里。用完以后，在券的背面贴一张照片或视频，就算核销了。'),
+    h('div',{class:'cw-grid rv'},order.map(k=>{
+      const c=cells[k],dn=done[k],th=dn&&dn.img?A.thumbUrl(dn.img):'',m=dn&&/^\d{4}-(\d{2})-(\d{2})/.exec(dn.at||'');
+      return h('button',{class:'cw-tile'+(dn?' done':'')+(c.big?' big':''),type:'button',style:'--c:'+(c.big?'#e6b422':PAL[k%PAL.length][0]),onclick:()=>openCoupon(k)},
+        th?h('img',{class:'cw-ph',src:th,alt:'',loading:'lazy'}):h('span',{class:'cw-ic','aria-hidden':'true'},c.icon||'🎁'), /* once used, its photo takes the place of the icon */
+        h('span',{class:'cw-t'},h('b',{},fill(c.title)||'谢谢惠顾'),h('small',{},dn?'✓ 已完成'+(m?' · '+(+m[1])+'/'+(+m[2]):''):'待核销')));
+    })));
 }
 function choose(k,n,i){
   B.choice={...(B.choice||{}),[k]:n};showPrize(i,false);
@@ -465,6 +867,6 @@ function openEditor(){
 }
 
 if(location.protocol==='file:') window.__giftB=()=>B; /* tests on a local copy look inside */
-return {sync,entry,secret,hold,openEditor,open:()=>open(false),isOpen:()=>!!(G.dlg&&G.dlg.open),
+return {sync,entry,secret,hold,openEditor,wallet,openCoupon:k=>openCoupon(k,{pv:false}),open:()=>open(false),isOpen:()=>!!(G.dlg&&G.dlg.open),
   ready:()=>G.loaded,quizLocked,beforeOpen:()=>!opened(doc()),leftLine,tick};
 };
