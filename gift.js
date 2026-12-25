@@ -155,7 +155,7 @@ function paintCells(){
   });
 }
 function paintCount(){
-  const n=B.board.filter(x=>x!=null).length;q('.gt-n').textContent=n===N?'9 格全部刮开 · 圣诞快乐！券都收在「小角落」':'已刮开 '+n+' / 9 · 刮开的券收在「小角落」';q('.gt-n').classList.toggle('all',n===N);
+  const n=B.board.filter(x=>x!=null).length;q('.gt-n').textContent=n===N?'9 格全部刮开 · 圣诞快乐！':'已刮开 '+n+' / 9';q('.gt-n').classList.toggle('all',n===N);
   if(!B.locked) q('.gt-hint').textContent=n===N?'点格子可以再看一遍':'用手指刮开银色涂层';
 }
 function setLock(){q('.gt-lock').hidden=!B.locked;q('.gt-lock').classList.remove('opening');q('.gt-board').classList.toggle('locked',B.locked);q('.gt-hint').textContent=B.locked?'到点才能刮':'用手指刮开银色涂层';if(B.locked) paintLock();}
@@ -294,7 +294,7 @@ function showPrize(i,fresh){
     h('span',{class:'gp-ic','aria-hidden':'true'},c.icon||'🎁'),
     h('div',{class:'gp-t'},c.big?h('span',{class:'gp-star'},'⭐ 大奖'):null,h('b',{},fill(c.title)||'谢谢惠顾'),c.note?h('p',{},fill(c.note)):null),go,
     opts(c,k,i),
-    h('button',{class:'btn small gp-save',type:'button',onclick:()=>openCoupon(k)},'🎟️ 看看这张券')));
+    h('div',{class:'gp-foot'},h('small',{},'券都收在「小角落」'),h('button',{class:'btn small gp-save',type:'button',onclick:()=>openCoupon(k)},'🎟️ 看看这张券'))));
   if(fresh) B.showCard=true; /* brought into view once the finger lifts */
 }
 /* a cell can offer a choice (which dance): each option has a few words, a video to look at, and a 就这个 that is kept */
