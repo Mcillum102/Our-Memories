@@ -867,6 +867,6 @@ function openEditor(){
 }
 
 if(location.protocol==='file:') window.__giftB=()=>B; /* tests on a local copy look inside */
-return {sync,entry,secret,hold,openEditor,wallet,openCoupon:k=>openCoupon(k,{pv:false}),open:()=>open(false),isOpen:()=>!!(G.dlg&&G.dlg.open),
+return {sync,entry,secret,hold,openEditor,wallet,raw:()=>JSON.parse(JSON.stringify(G.raw||{})),openCoupon:k=>openCoupon(k,{pv:false}),open:()=>open(false),isOpen:()=>!!(G.dlg&&G.dlg.open),
   ready:()=>G.loaded,quizLocked,beforeOpen:()=>!opened(doc()),leftLine,tick};
 };

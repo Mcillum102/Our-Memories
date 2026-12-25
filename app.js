@@ -2392,6 +2392,61 @@ function openSite(){
   $('#siteDlg').showModal();
 }
 $('#site-cancel').onclick=()=>$('#siteDlg').close();
+/* 一键备份: one zip with the data as JSON and every stored file as it is (photos, also those in 最近删除, posters, the coupons' photos and videos).
+   The Google key stays out. The zip code (vendor/fflate.js, MIT) is fetched only when a backup is made. */
+let ZIPL=null;
+const loadZip=()=>ZIPL||(ZIPL=window.fflate?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/fflate.js';s.onload=ok;s.onerror=()=>{ZIPL=null;no(new Error('打包工具没加载上，检查一下网络'));};document.head.append(s);}));
+const EXT={'image/webp':'webp','image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/heic':'heic','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm'};
+const safeName=s=>String(s||'').replace(/[\\/:*?"<>|\s]+/g,'').slice(0,24);
+async function backup(){
+  const btn=$('#site-backup'),st=$('#site-backup-st');
+  if(btn.disabled) return;if(!S.db){toast('云端还没连上，等一下再备份');return;}
+  btn.disabled=true;st.textContent='准备中…';
+  try{
+    await loadZip();
+    const F=window.fflate,day=new Date(),stamp=day.getFullYear()+'-'+String(day.getMonth()+1).padStart(2,'0')+'-'+String(day.getDate()).padStart(2,'0');
+    const site={...S.settings};delete site.gmapsKey;
+    const giftRow=gift().raw(),done=giftRow.done||{},cells=Array.isArray(giftRow.cells)?giftRow.cells:[];
+    const data={exportedAt:new Date().toISOString(),site,photos:[...S.photos,...S.trash],items:S.items,quiz:S.quiz,notes:[...S.notes,...S.thoughts],wishes:S.wishes,gift:giftRow,quizlog:S.quizlog};
+    /* every file: where it goes in the zip, and its id in storage */
+    const files=[];
+    [...S.photos,...S.trash].forEach(p=>{if(p.assetId) files.push({id:p.assetId,dir:p.trashedAt?'照片/最近删除':'照片',name:(p.date||'没有日期')+'_'+p.assetId});});
+    S.items.forEach(it=>{if(it.posterId) files.push({id:it.posterId,dir:'海报',name:safeName(it.title)+'_'+it.posterId});});
+    Object.entries(done).forEach(([k,d])=>{if(!d) return;const t=safeName(cells[k]&&cells[k].title)||('第'+(+k+1)+'格');
+      if(d.img) files.push({id:d.img,dir:'圣诞券',name:t+'_照片'});if(d.video) files.push({id:d.video,dir:'圣诞券',name:t+'_视频'});});
+    const unsigned=files.map(f=>f.id).filter(id=>!blobUrl(id));
+    if(unsigned.length&&window.claude&&window.claude.sign) await window.claude.sign(unsigned);
+    const chunks=[];let zipErr=null,finish;const ended=new Promise(r=>{finish=r;});
+    const zip=new F.Zip((err,chunk,final)=>{if(err){zipErr=err;finish();return;}chunks.push(chunk);if(final) finish();});
+    const put=(path,u8,squeeze)=>{const f=squeeze?new F.ZipDeflate(path,{level:6}):new F.ZipPassThrough(path);zip.add(f);f.push(u8,true);};
+    let got=0,bytes=0;const missing=[],used=new Set();
+    const one=async f=>{
+      try{
+        const url=blobUrl(f.id);if(!url) throw new Error('没有链接');
+        const r=await fetch(url);if(!r.ok) throw new Error(String(r.status));
+        const b=await r.blob(),u8=new Uint8Array(await b.arrayBuffer());
+        let path=f.dir+'/'+f.name+'.'+(EXT[b.type]||'bin');for(let n=2;used.has(path);n++) path=f.dir+'/'+f.name+'-'+n+'.'+(EXT[b.type]||'bin');used.add(path);
+        put(path,u8,false);bytes+=u8.length;
+      }catch(e){missing.push(f.dir+'/'+f.name+'（'+(e&&e.message||'读不到')+'）');}
+      got++;st.textContent='正在打包 '+got+' / '+files.length+' · '+(bytes/1048576).toFixed(0)+' MB';
+    };
+    for(let i=0;i<files.length;i+=4) await Promise.all(files.slice(i,i+4).map(one)); /* four at a time */
+    put('数据.json',F.strToU8(JSON.stringify(data,null,1)),true);
+    put('说明.txt',F.strToU8(['我们的回忆 · 备份（'+stamp+'）','',
+      '数据.json：所有记录（照片信息、回顾里的条目、问答和答题记录、小纸条、愿望清单、刮刮乐和圣诞券）。',
+      '照片/：每张照片按存的样子放着，文件名是「拍摄日期_编号」；最近删除里的在 照片/最近删除/。',
+      '海报/：剧的海报。圣诞券/：核销时贴的照片和视频。','',
+      'Google 的 API key 没有放进来。',missing.length?'有 '+missing.length+' 个文件没读到，见「缺少的文件.txt」。':''].join('\n')),true);
+    if(missing.length) put('缺少的文件.txt',F.strToU8(missing.join('\n')),true);
+    zip.end();await ended;if(zipErr) throw zipErr;
+    const blob=new Blob(chunks,{type:'application/zip'}),url=URL.createObjectURL(blob);
+    const a=h('a',{href:url,download:'我们的回忆-备份-'+stamp+'.zip'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),300000);
+    st.textContent='备份好了：'+(files.length-missing.length)+' 个文件，'+(blob.size/1048576).toFixed(0)+' MB'+(missing.length?'（'+missing.length+' 个没读到）':'');
+    Snd.play('ok');
+  }catch(e){console.error(e);st.textContent='没打包成：'+(e&&e.message||'再试一次');}
+  finally{btn.disabled=false;}
+}
+$('#site-backup').onclick=backup;
 $('#site-logout').onclick=async()=>{if(window.claude&&window.claude.signOut) await window.claude.signOut();};
 $('#site-save').onclick=async()=>{
   const title=$('#site-title').value.trim()||'我们的回忆';
