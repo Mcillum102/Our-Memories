@@ -234,6 +234,8 @@ function applyTheme(rerender){
   { /* native controls (the calendar icon in date boxes) follow a dark or light theme */
     const c=document.createElement('canvas').getContext('2d');c.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--surface').trim()||'#fff';c.fillRect(0,0,1,1);
     const [r,g,b]=c.getImageData(0,0,1,1).data;document.documentElement.classList.toggle('dark',r*.3+g*.59+b*.11<110);
+    const bg=getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(),meta=document.querySelector('meta[name="theme-color"]');
+    if(bg&&meta) meta.setAttribute('content',bg); /* the browser's bar above the page takes the theme's colour */
   }
   FX.setTheme(k,T.THEMES[k]);FX.enable(S.fxOn);
   if(window.Scene3D) Scene3D.setAnimate(S.fxOn);
@@ -2487,14 +2489,14 @@ function renderView(anim){
   }
 }
 const SC={key:'',pos:{}};
-function show(scroll){
+function show(scroll,still){
   const next=routeFromHash(),key=location.hash||'#home';
   if(SC.key&&SC.key!==key) SC.pos[SC.key]=window.scrollY;
   if(next!==S.view&&S.view==='quiz'&&Q.on){stopTimer();Q.on=false;Q.token++;}
   S.view=next;S.albumItem=tagFromHash();S.sel=null;
   VIEWS.forEach(x=>$('#v-'+x).classList.toggle('on',x===S.view));
   renderHeader();
-  if(S.view==='quiz') drawQuiz();else renderView(true);
+  if(S.view==='quiz') drawQuiz();else renderView(!still);
   if($('#memDlg').open) $('#memDlg').close();
   if(MD) MD.closeAll();
   if(MEM.pending&&S.view==='recap'){const id=MEM.pending;MEM.pending=null;openMemory(id);}
@@ -2506,7 +2508,18 @@ function rerender(){
   if(queued) return;queued=true;
   requestAnimationFrame(()=>{queued=false;renderHeader();renderView(false);if($('#memDlg').open) drawMem();if(MD) MD.refresh();if(STORY) STORY.refresh();});
 }
-window.addEventListener('hashchange',()=>{const from=VIEWS.indexOf(S.view),to=VIEWS.indexOf(routeFromHash());if(from===to) show();else morph(to>from?'next':'prev',()=>show());});
+/* page to page: only the new page moves, a short slide in from the side it comes from, drawn at once (its blocks do not each fade in);
+   the dock and the title stay where they are. It used to be a view transition of the whole screen, which stuttered on iPhone.
+   After a swipe back or forward in Safari the browser has already slid the page across, so then the page simply changes. */
+const UA={swipe:-1e9};
+addEventListener('popstate',e=>{if(e.hasUAVisualTransition) UA.swipe=performance.now();});
+function pageTo(dir){
+  const v=$('#v-'+routeFromHash()),quiet=performance.now()-UA.swipe<1500||REDUCE||!S.fxOn;
+  VIEWS.forEach(x=>$('#v-'+x).classList.remove('in-l','in-r','in-0'));
+  v.classList.add(quiet?'in-0':dir>0?'in-r':'in-l');
+  show(undefined,true);
+}
+window.addEventListener('hashchange',()=>{const from=VIEWS.indexOf(S.view),to=VIEWS.indexOf(routeFromHash());if(from===to) show();else pageTo(to>from?1:-1);});
 let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(S.view==='home')renderHome(false);},250);});
 
 /* ---------- connect ---------- */
