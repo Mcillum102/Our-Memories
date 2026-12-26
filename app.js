@@ -45,7 +45,7 @@ const CUR_YEAR=new Date().getFullYear();
 const LOOK_BACK=new Date().getMonth()===0?CUR_YEAR-1:CUR_YEAR;
 const DEFAULT_CATS=['我们的经历','吃的东西','听的歌','看的剧','纪念日'];
 const MC_SECONDS=60;
-const S={db:null,assets:null,dbState:'connecting',photos:[],trash:[],quizlog:[],items:[],quiz:[],notes:[],thoughts:[],wishes:[],settings:{},loaded:{},
+const S={rev:0,db:null,assets:null,dbState:'connecting',photos:[],trash:[],quizlog:[],items:[],quiz:[],notes:[],thoughts:[],wishes:[],settings:{},loaded:{},
   view:'home',albumItem:null,albumYear:'all',albumMode:'wall',recapYear:CUR_YEAR,recapMonth:null,slow:false,uploading:'',sel:null,
   theme:'day',themeMode:Pref.get('theme','auto'),fxOn:Pref.get('fx',!REDUCE)};
 
@@ -255,13 +255,16 @@ function renderThemePanel(){
   const auto=T.THEMES[T.autoTheme(new Date())].name;
   $('#tp-note').textContent=S.themeMode==='auto'?'自动模式：今天按节日选了「'+auto+'」。':'已固定为「'+T.THEMES[S.themeMode].name+'」，选「自动」会跟着节日走。';
 }
-$('#theme-btn').onclick=e=>{
-  const p=$('#themePanel');p.hidden=!p.hidden;$('#theme-btn').setAttribute('aria-expanded',String(!p.hidden));e.stopPropagation();
-};
+function themePanel(open){
+  const p=$('#themePanel');if(open===!p.hidden) return;
+  p.hidden=!open;$('#theme-btn').setAttribute('aria-expanded',String(open));
+  if(open) bkOpen('themePanel',()=>themePanel(false));else bkClosed('themePanel');
+}
+$('#theme-btn').onclick=e=>{themePanel($('#themePanel').hidden);e.stopPropagation();};
 document.addEventListener('click',e=>{
   const p=$('#themePanel');if(p.hidden) return;
   const path=e.composedPath?e.composedPath():[];
-  if(!path.includes(p)&&!path.includes($('#theme-btn'))){p.hidden=true;$('#theme-btn').setAttribute('aria-expanded','false');}
+  if(!path.includes(p)&&!path.includes($('#theme-btn'))) themePanel(false);
 });
 $('#tp-fx').onchange=()=>{S.fxOn=$('#tp-fx').checked;Pref.set('fx',S.fxOn);FX.enable(S.fxOn);if(window.Scene3D)Scene3D.setAnimate(S.fxOn);};
 $('#tp-snd').onchange=()=>{Snd.on=$('#tp-snd').checked;Pref.set('sound',Snd.on);Snd.play('pop');};
@@ -1015,20 +1018,63 @@ window.addEventListener('drop',e=>{
 
 /* Back (a swipe from the left edge on iPhone, the back button on Android or in a browser) closes what is open
    on top — a photo, a detail window, the year's story, the slideshow — instead of changing the page under it. */
-const BK={stack:[],skip:0};
-function bkOpen(id,close){if(BK.stack.some(x=>x.id===id)) return;BK.stack.push({id,close});try{history.pushState({bk:id},'');}catch(e){}}
+/* Every layer on top (any window, the photo, the story, the slideshow, the theme panel, a quiz being played) has one
+   history step. Back closes the top one: the Android back, a browser's back, or on iPhone a swipe in from the left edge.
+   Each step remembers how many layers were open (n), so closing with a button takes exactly the right steps off again. */
+const BK={stack:[],skip:0,t:0};
+const bkDepth=()=>{const st=history.state;return st&&st.bk?(st.n||1):0;};
+function bkPush(id){try{history.pushState({bk:id,n:BK.stack.length},'');}catch(e){}}
+function bkOpen(id,close){
+  const had=BK.stack.find(x=>x.id===id);if(had){had.close=close;return;} /* already there (every window is when it opens): this way of closing wins */
+  BK.stack.push({id,close});bkPush(id);
+}
 function bkClosed(id){
   const k=BK.stack.findIndex(x=>x.id===id);if(k<0) return;BK.stack.splice(k,1);
-  /* closed with a button: take its step off the history again; after a link that went somewhere else there is none to take */
-  setTimeout(()=>{if(history.state&&history.state.bk===id){BK.skip++;history.back();}},0);
+  clearTimeout(BK.t);BK.t=setTimeout(()=>{const extra=bkDepth()-BK.stack.length;if(extra>0){BK.skip++;history.go(-extra);}},0);
 }
+const layerOpen=top=>{const el=document.getElementById(top.id);return el instanceof HTMLDialogElement?el.open:BK.stack.includes(top);};
 addEventListener('popstate',()=>{
   if(BK.skip){BK.skip--;return;}
-  const top=BK.stack[BK.stack.length-1];if(!top) return;
-  /* a form is open over it: back does nothing rather than throw away what is being typed */
-  if([...document.querySelectorAll('dialog[open]')].some(d=>d.matches(':modal')&&!BK.stack.some(x=>x.id===d.id))){try{history.pushState({bk:top.id},'');}catch(e){}return;}
+  const top=BK.stack[BK.stack.length-1];if(!top||bkDepth()>=BK.stack.length) return;
   top.close();
+  /* still open (it went back one level, or a form with changes asks first): its step goes back on */
+  if(layerOpen(top)&&bkDepth()<BK.stack.length) bkPush(top.id);
 });
+/* every window registers itself when it opens, and back closes it the way Esc does (a form decides for itself what Esc means) */
+function escClose(d){if(d.dispatchEvent(new Event('cancel',{cancelable:true}))) d.close();}
+const showModal0=HTMLDialogElement.prototype.showModal;
+HTMLDialogElement.prototype.showModal=function(){showModal0.call(this);if(this.id) bkOpen(this.id,()=>escClose(this));};
+document.addEventListener('close',e=>{if(e.target instanceof HTMLDialogElement&&e.target.id) bkClosed(e.target.id);},true);
+/* what back means when nothing is open on top: a quiz set goes back to the list, a tag back to where it came from, any other page to 首页 */
+function appBack(){
+  if(BK.stack.length){history.back();return;}
+  const d=[...document.querySelectorAll('dialog[open]')].pop();if(d){escClose(d);return;}
+  if(S.view==='quiz'&&Q.open){Q.open=null;Q.manage=false;drawQuiz();window.scrollTo({top:0});return;}
+  if(tagFromHash()){const was=location.hash;history.back();setTimeout(()=>{if(location.hash===was) location.replace('#album');},450);return;}
+  if(S.view!=='home') tabTo('#home');
+}
+/* iPhone, opened from the home screen: there is no browser back there, so a swipe in from the left edge does what back does */
+(()=>{
+  const ios=/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(!ios||!(navigator.standalone===true||matchMedia('(display-mode: standalone)').matches)) return;
+  const tip=h('div',{class:'edge-back','aria-hidden':'true'},'‹');let g=null;
+  addEventListener('touchstart',e=>{
+    g=null;if(e.touches.length!==1) return;const t=e.touches[0];
+    if(t.clientX>20||(e.target.closest&&e.target.closest('canvas,input,textarea,.ring3d,.cp-card,.lb-zoom'))) return;
+    g={x:t.clientX,y:t.clientY,dx:0,on:false};
+  },{passive:true});
+  addEventListener('touchmove',e=>{
+    if(!g) return;const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
+    if(!g.on){
+      if(Math.abs(dy)>16&&Math.abs(dy)>dx){g=null;return;}
+      if(dx<14) return;
+      g.on=true;([...document.querySelectorAll('dialog[open]')].pop()||document.body).append(tip);tip.style.top=t.clientY+'px';tip.classList.add('on');
+    }
+    g.dx=dx;tip.style.setProperty('--x',Math.min(dx,120)+'px');tip.classList.toggle('go',dx>76);
+  },{passive:true});
+  const end=go=>{if(!g) return;const ok=go&&g.on&&g.dx>76;g=null;tip.classList.remove('on','go');if(ok){try{navigator.vibrate&&navigator.vibrate(12);}catch(er){}appBack();}};
+  addEventListener('touchend',()=>end(true),{passive:true});addEventListener('touchcancel',()=>end(false),{passive:true});
+})();
 
 /* lightbox */
 const LB={list:[],i:0,photo:null,busy:false};
@@ -1349,7 +1395,7 @@ function memBack(){
   $('#memDlg').close();
 }
 /* the back gesture and Esc take one step too, and the window stays on the history until its last step */
-function memStep(){if(MEM.back.length){memBack();try{history.pushState({bk:'memDlg'},'');}catch(e){}}else $('#memDlg').close();}
+function memStep(){if(MEM.back.length){memBack();bkPush('memDlg');}else $('#memDlg').close();}
 /* from a photo tag or the album: go to 回顾 and show that activity */
 function goMemory(id){
   const it=itemById(id);if(!it) return;
@@ -2042,7 +2088,8 @@ function savedRun(setId){
   const list=r.ids.map(id=>S.quiz.find(q=>q.id===id)).filter(Boolean);
   return list.length&&r.i>0&&r.i<list.length?{...r,list}:null;
 }
-function resumeQuiz(r){Object.assign(Q,{on:true,list:r.list,i:r.i,score:r.score||0,streak:r.streak||0,log:r.log||[],answered:false,token:Q.token+1});window.scrollTo({top:0});drawQuiz();}
+function resumeQuiz(r){Object.assign(Q,{on:true,list:r.list,i:r.i,score:r.score||0,streak:r.streak||0,log:r.log||[],answered:false,token:Q.token+1});bkOpen('quizplay',quitPlay);window.scrollTo({top:0});drawQuiz();}
+function quitPlay(){if(!Q.on) return;stopTimer();Q.on=false;Q.token++;bkClosed('quizplay');drawQuiz();window.scrollTo({top:0});}
 function renderQuizView(){if(Q.on)return;drawQuiz();}
 function drawQuiz(){
   const v=$('#v-quiz');v.replaceChildren();v.classList.add('still');
@@ -2160,7 +2207,7 @@ async function startQuiz(){
   const l=sortedQuiz();if(!l.length)return;
   if(Q.shuffle) shuffle(l);
   Pref.set(RUN,null);
-  Object.assign(Q,{on:true,list:l,i:0,score:0,streak:0,log:[],answered:false,token:Q.token+1});
+  Object.assign(Q,{on:true,list:l,i:0,score:0,streak:0,log:[],answered:false,token:Q.token+1});bkOpen('quizplay',quitPlay);
   const tok=Q.token;
   window.scrollTo({top:0});
   if(!REDUCE){
@@ -2288,7 +2335,7 @@ function drawResult(v){
     kept?h('p',{class:'muted',style:'text-align:center;font-size:13px;margin:0'},'这一轮的答案和分数存进「答题记录」了'):null,
     h('div',{style:'display:flex;gap:10px;justify-content:center;flex-wrap:wrap'},
       h('button',{class:'btn primary',type:'button',onclick:startQuiz},tx('again')),
-      h('button',{class:'btn',type:'button',onclick:()=>{Q.on=false;drawQuiz();}},tx('back'))))));
+      h('button',{class:'btn',type:'button',onclick:quitPlay},tx('back'))))));
   countUp(big,Q.score,1600);
   setTimeout(()=>{FX.confetti(innerWidth/2,innerHeight*.55,120);Snd.play('ok');},300);
 }
@@ -2470,7 +2517,7 @@ $('#site-save').onclick=async()=>{
 let GIFT=null;
 function gift(){return GIFT||(GIFT=window.Gift({S,h,run,toast,need,Snd,REDUCE,whoName,bkOpen,bkClosed,twoStep,openStory,prepImage,blobUrl,thumbUrl,
   sign:ids=>window.claude&&window.claude.sign?window.claude.sign(ids):Promise.resolve(),
-  changed:()=>{if(S.view==='home') renderHome(false);else if(S.view==='quiz') renderQuizView();else if(S.view==='corner') renderCorner(false);}}));}
+  changed:()=>{S.rev++;if(S.view==='home') renderHome(false);else if(S.view==='quiz') renderQuizView();else if(S.view==='corner') renderCorner(false);}}));}
 /* ---------- 听的歌 / 看的剧 (media.js) ---------- */
 let MD=null;
 function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,CUR_YEAR,whoName,noteRows,grow,changed:rerender}));}
@@ -2487,16 +2534,28 @@ function renderView(anim){
     case 'recap':renderRecap(anim);break;
     case 'corner':renderCorner(anim);break;
   }
+  DRAWN[S.view]=viewKey(S.view);
+}
+/* what a page was drawn from: any change to the data (S.rev), the day, ten minutes passing, and the page's own choices.
+   Each page notes it whenever it is drawn, also when it redraws itself (a filter, select mode), so a kept page is never an old one. */
+const DRAWN={};
+{const note=(v,f)=>function(...a){const r=f.apply(this,a);DRAWN[v]=viewKey(v);return r;};
+  renderHome=note('home',renderHome);renderAlbum=note('album',renderAlbum);renderRecap=note('recap',renderRecap);renderCorner=note('corner',renderCorner);}
+function viewKey(v){
+  const d=new Date();
+  return [S.rev,d.toDateString(),Math.floor(Date.now()/6e5),S.theme,v==='album'?[S.albumItem,S.albumYear,S.sel?1:0].join(','):v==='recap'?S.recapYear:''].join('|');
 }
 const SC={key:'',pos:{}};
 function show(scroll,still){
   const next=routeFromHash(),key=location.hash||'#home';
   if(SC.key&&SC.key!==key) SC.pos[SC.key]=window.scrollY;
-  if(next!==S.view&&S.view==='quiz'&&Q.on){stopTimer();Q.on=false;Q.token++;}
+  if(next!==S.view&&S.view==='quiz'&&Q.on){stopTimer();Q.on=false;Q.token++;bkClosed('quizplay');}
+  const keep=still&&DRAWN[next]&&!(next==='album'&&(S.sel||$('#selbar')));
   S.view=next;S.albumItem=tagFromHash();S.sel=null;
   VIEWS.forEach(x=>$('#v-'+x).classList.toggle('on',x===S.view));
   renderHeader();
-  if(S.view==='quiz') drawQuiz();else renderView(!still);
+  if(S.view==='quiz') drawQuiz();
+  else if(!(keep&&DRAWN[next]===viewKey(next))) renderView(!still); /* unchanged since it was drawn: shown as it was, nothing to wait for */
   if($('#memDlg').open) $('#memDlg').close();
   if(MD) MD.closeAll();
   if(MEM.pending&&S.view==='recap'){const id=MEM.pending;MEM.pending=null;openMemory(id);}
@@ -2505,21 +2564,46 @@ function show(scroll,still){
 }
 let queued=false;
 function rerender(){
+  S.rev++;
   if(queued) return;queued=true;
   requestAnimationFrame(()=>{queued=false;renderHeader();renderView(false);if($('#memDlg').open) drawMem();if(MD) MD.refresh();if(STORY) STORY.refresh();});
 }
-/* page to page: only the new page moves, a short slide in from the side it comes from, drawn at once (its blocks do not each fade in);
-   the dock and the title stay where they are. It used to be a view transition of the whole screen, which stuttered on iPhone.
-   After a swipe back or forward in Safari the browser has already slid the page across, so then the page simply changes. */
+/* The dock's pages are tabs, as in an app. Switching does not pile up history: from 首页 one step is kept so back returns
+   there, between the other tabs the step is replaced, and tapping the tab you are on scrolls back to the top.
+   A tab appears with a short fade; a tag inside the album slides in like a page put on top, and slides back out.
+   Only the new page moves (the dock and the title stay), and a page that has not changed is not drawn again.
+   After a swipe back or forward in Safari the browser has already moved the page, so then it simply changes. */
+const NAV={fromHome:false};
 const UA={swipe:-1e9};
 addEventListener('popstate',e=>{if(e.hasUAVisualTransition) UA.swipe=performance.now();});
-function pageTo(dir){
+$('#nav').addEventListener('click',e=>{
+  const a=e.target.closest('a[href^="#"]');if(!a||e.metaKey||e.ctrlKey||e.shiftKey) return;
+  e.preventDefault();tabTo(a.getAttribute('href'));
+});
+function tabTo(hash){
+  if((location.hash||'#home')===hash){window.scrollTo({top:0,behavior:REDUCE?'auto':'smooth'});return;}
+  const next=hash.slice(1).split('/')[0];
+  if(S.view==='home'&&next!=='home'){NAV.fromHome=true;location.hash=hash;}
+  else if(next==='home'&&NAV.fromHome){NAV.fromHome=false;history.back();}
+  else location.replace(hash);
+}
+function pageTo(kind){
   const v=$('#v-'+routeFromHash()),quiet=performance.now()-UA.swipe<1500||REDUCE||!S.fxOn;
-  VIEWS.forEach(x=>$('#v-'+x).classList.remove('in-l','in-r','in-0'));
-  v.classList.add(quiet?'in-0':dir>0?'in-r':'in-l');
+  VIEWS.forEach(x=>$('#v-'+x).classList.remove('in-l','in-r','in-0','in-t'));
+  v.classList.add(quiet?'in-0':kind);
   show(undefined,true);
 }
-window.addEventListener('hashchange',()=>{const from=VIEWS.indexOf(S.view),to=VIEWS.indexOf(routeFromHash());if(from===to) show();else pageTo(to>from?1:-1);});
+window.addEventListener('hashchange',()=>{
+  const to=routeFromHash();if(to==='home') NAV.fromHome=false;
+  if(VIEWS.indexOf(S.view)!==VIEWS.indexOf(to)) pageTo('in-t');
+  else if(to==='album'&&tagFromHash()!==S.albumItem) pageTo(tagFromHash()?'in-r':'in-l');
+  else show();
+});
+/* iPhone: after the keyboard goes away the page can stay pushed up; this puts it back */
+document.addEventListener('focusout',e=>{
+  if(!e.target.matches||!e.target.matches('input,textarea,select')) return;
+  setTimeout(()=>{const a=document.activeElement;if(!a||!a.matches||!a.matches('input,textarea,select')) window.scrollTo(window.scrollX,window.scrollY);},80);
+});
 let rz;window.addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(()=>{if(S.view==='home')renderHome(false);},250);});
 
 /* ---------- connect ---------- */
@@ -2553,7 +2637,7 @@ function subscribe(){
   },onErr);
   try{db.doc('settings/quizlog').onSnapshot(snap=>{ /* 答题记录 */
     const plays=snap.exists&&Array.isArray(snap.data().plays)?snap.data().plays:[];
-    const s=JSON.stringify(plays);if(sig.quizlog===s) return;sig.quizlog=s;S.quizlog=plays;
+    const s=JSON.stringify(plays);if(sig.quizlog===s) return;sig.quizlog=s;S.quizlog=plays;S.rev++;
     if(S.view==='quiz'&&!Q.on) drawQuiz();
   },e=>console.error(e));}catch(e){console.error(e);}
   /* the scratch card has its own row; if it cannot be read the rest of the site carries on */

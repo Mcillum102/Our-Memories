@@ -60,9 +60,11 @@ html[data-theme="autumn"],html[data-theme="winter"]{
 
 /* ===== base ===== */
 *{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;overflow-x:clip;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+/* on a phone a field under 16px makes iPhone zoom the whole page in when it is tapped, and it does not zoom back */
+@media (pointer:coarse){input,textarea,select{font-size:max(16px,1em)}}
 body{margin:0;min-height:100vh;color:var(--ink);font:16px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
-  background:var(--sky),linear-gradient(165deg,var(--bg),var(--bg2));background-attachment:fixed;transition:background-color .6s,color .4s;overflow-x:hidden}
+  background:var(--sky),linear-gradient(165deg,var(--bg),var(--bg2));background-attachment:fixed;transition:background-color .6s,color .4s;overflow-x:hidden;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:inherit}
 .muted{color:var(--muted)}
@@ -86,11 +88,17 @@ html:not([data-theme="day"]):not([data-theme="valentine"]):not([data-theme="spri
 
 main{position:relative;z-index:2;max-width:1100px;margin:0 auto;padding:calc(84px + env(safe-area-inset-top)) 20px 150px}
 /* on the home screen the page runs under the clock (black-translucent): on a light theme a soft dark band keeps the white clock readable */
-@media (display-mode:standalone){html:not(.dark) body::before{content:'';position:fixed;top:0;left:0;right:0;height:calc(env(safe-area-inset-top) + 12px);background:linear-gradient(rgba(25,18,12,.62),rgba(25,18,12,.45) 78%,rgba(25,18,12,0));z-index:1000;pointer-events:none}}
+@media (display-mode:standalone){
+  body::before{content:'';position:fixed;top:0;left:0;right:0;height:calc(env(safe-area-inset-top) + 12px);background:linear-gradient(var(--bg) 62%,transparent);z-index:1000;pointer-events:none}
+  html:not(.dark) body::before{background:linear-gradient(rgba(25,18,12,.62),rgba(25,18,12,.45) 78%,rgba(25,18,12,0))}
+  .dock,.brand,.status{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+}
 .view{display:none}
 .view.on{display:block;animation:viewin .45s cubic-bezier(.2,.8,.2,1)}
-.view.on.in-r{animation:pagein-r .3s cubic-bezier(.2,.8,.2,1)}
-.view.on.in-l{animation:pagein-l .3s cubic-bezier(.2,.8,.2,1)}
+.view.on.in-t{animation:pagefade .18s ease-out}
+@keyframes pagefade{from{opacity:.001}to{opacity:1}}
+.view.on.in-r{animation:pagein-r .26s cubic-bezier(.2,.8,.2,1)}
+.view.on.in-l{animation:pagein-l .26s cubic-bezier(.2,.8,.2,1)}
 .view.on.in-0{animation:none}
 @keyframes pagein-r{from{opacity:.001;transform:translate3d(28px,0,0)}to{opacity:1;transform:none}}
 @keyframes pagein-l{from{opacity:.001;transform:translate3d(-28px,0,0)}to{opacity:1;transform:none}}
@@ -482,6 +490,10 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 .pick-grid button{aspect-ratio:1;border:0;padding:0;border-radius:8px;overflow:hidden;cursor:pointer;background:var(--line)}
 .pick-grid img{width:100%;height:100%;object-fit:cover;display:block}
 .trash-link{display:flex;justify-content:center;margin:28px 0 8px}
+/* the swipe-back from the left edge (iPhone home screen): a round arrow follows the finger and turns red when letting go will go back */
+.edge-back{position:fixed;left:0;z-index:2147483000;width:42px;height:42px;margin:-21px 0 0 -46px;border-radius:50%;display:grid;place-items:center;font-size:26px;line-height:1;color:#fff;background:rgba(20,16,12,.55);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);transform:translateX(calc(var(--x,0px)*.6));opacity:0;transition:opacity .15s,background .15s;pointer-events:none}
+.edge-back.on{opacity:1}
+.edge-back.go{background:var(--accent)}
 .site-backup{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .site-backup .muted{font-size:12px}
 .qplays{margin:34px 0 10px}
