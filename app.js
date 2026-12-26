@@ -2573,19 +2573,21 @@ function rerender(){
    A tab appears with a short fade; a tag inside the album slides in like a page put on top, and slides back out.
    Only the new page moves (the dock and the title stay), and a page that has not changed is not drawn again.
    After a swipe back or forward in Safari the browser has already moved the page, so then it simply changes. */
-const NAV={fromHome:false};
+const NAV={fromHome:false,slide:null};
+const TABS=['home','album','recap','corner','quiz']; /* the dock's order, for swiping between pages */
 const UA={swipe:-1e9};
 addEventListener('popstate',e=>{if(e.hasUAVisualTransition) UA.swipe=performance.now();});
 $('#nav').addEventListener('click',e=>{
   const a=e.target.closest('a[href^="#"]');if(!a||e.metaKey||e.ctrlKey||e.shiftKey) return;
   e.preventDefault();tabTo(a.getAttribute('href'));
 });
-function tabTo(hash){
-  if((location.hash||'#home')===hash){window.scrollTo({top:0,behavior:REDUCE?'auto':'smooth'});return;}
+function tabTo(hash){ /* false when it is the page already open (then it scrolls to the top) */
+  if((location.hash||'#home')===hash){window.scrollTo({top:0,behavior:REDUCE?'auto':'smooth'});return false;}
   const next=hash.slice(1).split('/')[0];
   if(S.view==='home'&&next!=='home'){NAV.fromHome=true;location.hash=hash;}
   else if(next==='home'&&NAV.fromHome){NAV.fromHome=false;history.back();}
   else location.replace(hash);
+  return true;
 }
 function pageTo(kind){
   const v=$('#v-'+routeFromHash()),quiet=performance.now()-UA.swipe<1500||REDUCE||!S.fxOn;
@@ -2595,10 +2597,53 @@ function pageTo(kind){
 }
 window.addEventListener('hashchange',()=>{
   const to=routeFromHash();if(to==='home') NAV.fromHome=false;
-  if(VIEWS.indexOf(S.view)!==VIEWS.indexOf(to)) pageTo('in-t');
+  const slide=NAV.slide;NAV.slide=null;
+  if(VIEWS.indexOf(S.view)!==VIEWS.indexOf(to)) pageTo(slide||'in-t');
   else if(to==='album'&&tagFromHash()!==S.albumItem) pageTo(tagFromHash()?'in-r':'in-l');
   else show();
 });
+/* phone: swipe a page left or right to go to the next or previous tab, in the dock's order. The page follows the finger a little;
+   let go far or fast enough and the next page slides in from that side. Not on what has its own sideways gesture
+   (the 3D tree and photo ring, a row that scrolls sideways, a field), not while anything is open on top, not at the left edge (back). */
+(()=>{
+  if(!matchMedia('(pointer:coarse)').matches) return;
+  let g=null;
+  const own=el=>{
+    for(let e=el;e&&e!==document.body;e=e.parentElement){
+      if(e.matches&&e.matches('canvas,input,textarea,select,.ring3d,.dock,dialog,.tpanel,.selbar,.posters,[data-noswipe]')) return true;
+      if(e.scrollWidth>e.clientWidth+2&&/(auto|scroll)/.test(getComputedStyle(e).overflowX)) return true;
+    }
+    return false;
+  };
+  const reset=(v,anim)=>{if(!v) return;v.style.transition=anim?'transform .2s,opacity .2s':'';v.style.transform='';v.style.opacity='';if(anim) setTimeout(()=>{v.style.transition='';},230);};
+  addEventListener('touchstart',e=>{
+    g=null;
+    if(e.touches.length!==1||BK.stack.length||S.sel||document.querySelector('dialog[open]')) return;
+    const t=e.touches[0];if(t.clientX<=20||own(e.target)) return;
+    g={x:t.clientX,y:t.clientY,t:performance.now(),dx:0,on:false,v:$('#v-'+S.view)};
+  },{passive:true});
+  addEventListener('touchmove',e=>{
+    if(!g) return;const t=e.touches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;
+    if(!g.on){
+      if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){g=null;return;}
+      if(Math.abs(dx)<14||Math.abs(dx)<Math.abs(dy)*1.6) return;
+      if(performance.now()-g.t>280){g=null;return;} /* held first: that is a drag of something on the page, not a swipe */
+      g.on=true;
+    }
+    g.dx=dx;
+    const i=TABS.indexOf(S.view),stop=(dx>0&&i<=0)||(dx<0&&i>=TABS.length-1),m=Math.max(-64,Math.min(64,dx*(stop?.1:.28)));
+    g.v.style.transform='translate3d('+m.toFixed(1)+'px,0,0)';g.v.style.opacity=(1-Math.abs(m)/220).toFixed(3);
+  },{passive:true});
+  addEventListener('touchend',()=>{
+    if(!g) return;const s=g;g=null;if(!s.on) return;
+    const i=TABS.indexOf(S.view),dir=s.dx<0?1:-1,j=i+dir,fast=Math.abs(s.dx)/Math.max(1,performance.now()-s.t)>.45;
+    const go=(Math.abs(s.dx)>80||(fast&&Math.abs(s.dx)>36))&&j>=0&&j<TABS.length;
+    if(!go){reset(s.v,true);return;}
+    reset(s.v,false);NAV.slide=dir>0?'in-r':'in-l';
+    if(!tabTo('#'+TABS[j])) NAV.slide=null;
+  },{passive:true});
+  addEventListener('touchcancel',()=>{if(g) reset(g.v,true);g=null;},{passive:true});
+})();
 /* iPhone: after the keyboard goes away the page can stay pushed up; this puts it back */
 document.addEventListener('focusout',e=>{
   if(!e.target.matches||!e.target.matches('input,textarea,select')) return;
