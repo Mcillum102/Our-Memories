@@ -1,7 +1,7 @@
 /* Supabase adapter.
    app.js was written against two small APIs (db / assets). This file
    provides the same two on top of Supabase, so the app logic stays unchanged:
-     use('db')      -> collection(name).add / onSnapshot, doc('col/id').set / update / delete / onSnapshot
+     use('db')      -> collection(name).add / onSnapshot, doc('col/id').set / update / change / delete / onSnapshot
      use('assets')  -> upload(blob) -> {id}, delete(id)
    It also owns the sign-in screen: nothing loads until a member is signed in. */
 (function () {
@@ -211,6 +211,32 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) live.forEach((h) => h.reload()); });
   window.addEventListener('online', () => live.forEach((h) => h.reload())); // back from a dropped connection
 
+  /* Change a record without writing over what the other phone just saved: read it, let `edit` work out the new data
+     from what is there now, and write only if nobody got in between (every write moves updated_at, so an untouched
+     row still carries the time it had when it was read). Otherwise read again. `edit` gets null when there is no row
+     yet and returns undefined to leave things alone; it may run more than once. Resolves to the data as stored. */
+  async function change(table, id, edit) {
+    const kc = keyCol(table);
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const { data: row, error } = await sb.from(table).select('data,updated_at').eq(kc, id).maybeSingle();
+      if (error) throw wrap(error);
+      const next = edit(row ? row.data || {} : null);
+      if (next === undefined) return row ? row.data || {} : null;
+      const data = clean(next);
+      if (row) {
+        const { data: hit, error: e } = await sb.from(table).update({ data }).eq(kc, id).eq('updated_at', row.updated_at).select(kc);
+        if (e) throw wrap(e);
+        if (hit.length) return data;
+      } else {
+        const { error: e } = await sb.from(table).insert({ [kc]: id, data });
+        if (!e) return data;
+        if (e.code !== '23505') throw wrap(e); // 23505: the other phone made the row first
+      }
+      await new Promise((r) => setTimeout(r, 40 * attempt + Math.random() * 120)); // someone else wrote first
+    }
+    throw wrap({ message: 'too many writers' }, 'rate_limited');
+  }
+
   const db = {
     collection(name) {
       if (!DOC_TABLES.has(name)) throw new Error('unknown collection ' + name);
@@ -235,12 +261,12 @@
           if (error) throw wrap(error);
         },
         async update(patch) {
-          const { data: row, error } = await sb.from(table).select('data').eq(kc, id).maybeSingle();
-          if (error) throw wrap(error);
-          if (!row) throw wrap({ message: 'not found' }, 'not_found');
-          const { error: e2 } = await sb.from(table).update({ data: { ...row.data, ...clean(patch) } }).eq(kc, id);
-          if (e2) throw wrap(e2);
+          await change(table, id, (old) => {
+            if (!old) throw wrap({ message: 'not found' }, 'not_found');
+            return { ...old, ...clean(patch) };
+          });
         },
+        change: (edit) => change(table, id, edit),
         async delete() {
           const { error } = await sb.from(table).delete().eq(kc, id);
           if (error) throw wrap(error);
