@@ -3,7 +3,7 @@
    没开通时直接粘 YouTube 链接也能加。播放器必须看得见（YouTube 的规定）。
    海报来自 Bangumi 和中文维基百科（都不用账号和 key），也能自己传图。 */
 window.Media=function(A){
-  const {S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,CUR_YEAR,whoName,noteRows}=A;
+  const {S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,whoName,noteRows}=A;
 
   /* ---------- 搜索框的小工具：停顿一下再搜，中文输入法没选完字不搜 ---------- */
   function liveSearch(input,box,search,draw,wait,min){
@@ -334,7 +334,7 @@ window.Media=function(A){
 
   /* ---------- 共用的保存 ---------- */
   async function save(it,category,data){
-    const full={category,date:'',createdAt:it?it.createdAt||Date.now():Date.now(),year:it?A.yearOf(it):(S.view==='recap'?S.recapYear:CUR_YEAR),...data};
+    const full={category,date:'',createdAt:it?it.createdAt||Date.now():Date.now(),year:it?A.yearOf(it):(S.view==='recap'?S.recapYear:A.CUR_YEAR),...data};
     if(it&&it.order!=null) full.order=it.order;
     let id=it&&it.id;
     const ok=await run(async()=>{

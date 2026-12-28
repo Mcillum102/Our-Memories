@@ -13,15 +13,16 @@ function diffDays(a,b){return Math.round((startOfDay(b)-startOfDay(a))/864e5);}
 const THEMES={
   day:{name:'日常',fest:null,fx:'dust',swatch:['#faf6f0','#c8553d'],
     sub:'一起去过的地方、吃过的东西、听过的歌、看过的剧，都慢慢收在这里。',colors:['#c8553d','#c9993a','#4a6a8a','#5b7f6a'],glyph:'star'},
-  christmas:{name:'圣诞',fest:'圣诞节',fx:'snow',swatch:['#14382c','#d8383a'],greet:'圣诞快乐',
+  christmas:{name:'圣诞',fest:'圣诞节',fx:'snow',swatch:['#14382c','#d8383a'],greet:'圣诞快乐',soon:'圣诞快到了',
     sub:'把这一年的光，一盏一盏挂在树上。',colors:['#ff6b6b','#ffd166','#7bd389','#ffffff'],glyph:'snow'},
-  newyear:{name:'新年',fest:'新年',fx:'fireworks',swatch:['#0e1330','#f2b84b'],greet:'新年快乐',
-    sub:'倒数结束了，新的一页从这里开始写。',colors:['#ffd166','#ff6b81','#7fd4ff','#ffffff','#b48cff'],glyph:'star'},
-  lunar:{name:'春节',fest:'春节',fx:'lanterns',swatch:['#5a0f12','#ffcf5c'],greet:'新春快乐',
+  newyear:{name:'新年',fest:'新年',fx:'fireworks',swatch:['#0e1330','#f2b84b'],greet:'新年快乐',soon:'快跨年了',
+    sub:'今年还有故事可写。',eve:'今年的最后一页，留给今天。',onDay:'倒数结束了，新的一页从这里开始写。',after:'新年的第一周，慢慢写。',
+    colors:['#ffd166','#ff6b81','#7fd4ff','#ffffff','#b48cff'],glyph:'star'},
+  lunar:{name:'春节',fest:'春节',fx:'lanterns',swatch:['#5a0f12','#ffcf5c'],greet:'新春快乐',soon:'快过年了',
     sub:'灯笼挂起来，故事接着往下写。',colors:['#ffcf5c','#ff5a4d','#ffe9a8','#ffffff'],glyph:'star'},
-  midautumn:{name:'中秋',fest:'中秋节',fx:'moon',swatch:['#0f1f35','#f1c46a'],greet:'中秋快乐',
+  midautumn:{name:'中秋',fest:'中秋节',fx:'moon',swatch:['#0f1f35','#f1c46a'],greet:'中秋快乐',soon:'中秋快到了',
     sub:'月亮很圆，正好把想念收进来。',colors:['#f1c46a','#ffe7a3','#ffffff','#ffb36b'],glyph:'star'},
-  valentine:{name:'情人节',fest:'情人节',fx:'hearts',swatch:['#ffe3ea','#e0457b'],greet:'情人节快乐',
+  valentine:{name:'情人节',fest:'情人节',fx:'hearts',swatch:['#ffe3ea','#e0457b'],greet:'情人节快乐',soon:'情人节快到了',
     sub:'把喜欢的瞬间，一张一张收好。',colors:['#e0457b','#ff7aa2','#ffb3c8','#ffd166'],glyph:'heart'},
   spring:{name:'春日',fest:null,fx:'petals',swatch:['#f3fbef','#f08aa6'],greet:'春天来了',
     sub:'花开的时候，顺手把今天拍下来。',colors:['#ffb7c5','#f08aa6','#ffe4ea','#c9e8a8'],glyph:'star'},
@@ -71,7 +72,9 @@ function nextFestival(key,now){
   else return null;
   cand.sort((a,b)=>a-b);
   // the nearest festival date that is today or later; if one passed within 3 days, report that instead
-  const recent=cand.filter(d=>diffDays(d,now)>=1&&diffDays(d,now)<=3).pop();
+  // (春节 is celebrated through the Lantern Festival, 15 days, like its theme window above)
+  const back=key==='lunar'?15:3;
+  const recent=cand.filter(d=>diffDays(d,now)>=1&&diffDays(d,now)<=back).pop();
   if(recent) return {date:recent,days:-diffDays(recent,now)};
   const next=cand.find(d=>diffDays(now,d)>=0);
   return next?{date:next,days:diffDays(now,next)}:null;
@@ -90,6 +93,21 @@ function dayGreeting(now){
   if(h<14) return '午安，先把上午收进来';
   if(h<18) return '午后的光，适合翻翻旧照片';
   return '晚上好，把今天收进来吧';
+}
+/* A festival theme only wishes you a happy one once the day has come. Before it says it is coming, and far from
+   it (a theme picked by hand) it greets like any day. */
+function arrived(key,now){const f=THEMES[key].soon?nextFestival(key,now):null;return !f||f.days<=0;}
+function greeting(key,now){
+  if(key==='day') return dayGreeting(now);
+  if(arrived(key,now)) return THEMES[key].greet;
+  return nextFestival(key,now).days<=31?THEMES[key].soon:dayGreeting(now);
+}
+/* the line under the title; only New Year's changes with the day */
+function themeSub(key,now){
+  const th=THEMES[key];
+  if(key!=='newyear') return th.sub;
+  const d=nextFestival(key,now).days;
+  return d<0?th.after:d===0?th.onDay:d===1?th.eve:th.sub;
 }
 
 /* ---------------- scenes ---------------- */
@@ -147,7 +165,7 @@ SCENES.newyear=`<svg viewBox="0 0 400 380" class="scene-svg" role="img" aria-lab
  <line x1="200" y1="84" x2="200" y2="94" transform="rotate(210 200 190)"/><line x1="200" y1="84" x2="200" y2="94" transform="rotate(240 200 190)"/>
  <line x1="200" y1="84" x2="200" y2="94" transform="rotate(300 200 190)"/><line x1="200" y1="84" x2="200" y2="94" transform="rotate(330 200 190)"/>
 </g>
-<text x="200" y="152" text-anchor="middle" font-family="Noto Serif SC,serif" font-size="15" fill="#f2b84b" letter-spacing="4">HAPPY NEW YEAR</text>
+<text x="200" y="152" text-anchor="middle" font-family="Noto Serif SC,serif" font-size="15" fill="#f2b84b" letter-spacing="4">{{NY}}</text>
 <text x="200" y="244" text-anchor="middle" font-family="Noto Serif SC,serif" font-size="40" font-weight="700" fill="#fff4d6">{{YEAR}}</text>
 <g stroke-linecap="round"><line x1="200" y1="190" x2="200" y2="124" stroke="#fff4d6" stroke-width="6" transform="rotate(-4 200 190)"/>
 <line class="minute" x1="200" y1="190" x2="200" y2="104" stroke="#fff4d6" stroke-width="4"/></g>
@@ -293,5 +311,5 @@ SCENES.winter=`<svg viewBox="0 0 400 380" class="scene-svg" role="img" aria-labe
 <g><path class="flt" d="M70 300 l10 -30 l10 30z" fill="#1f5a45"/><path class="flt" style="animation-delay:-2s" d="M318 306 l10 -34 l10 34z" fill="#1f5a45"/></g>
 </svg>`;
 
-window.Themes={THEMES,ORDER,SCENES,autoTheme,nextFestival,countdownText,dayGreeting,diffDays,parse};
+window.Themes={THEMES,ORDER,SCENES,autoTheme,nextFestival,countdownText,arrived,greeting,themeSub,diffDays,parse};
 })();

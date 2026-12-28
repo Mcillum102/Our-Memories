@@ -40,9 +40,12 @@ function countUp(el,to,dur,from,fmt){
 function center(el){const r=el.getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];}
 
 /* ---------- constants & state ---------- */
-const CUR_YEAR=new Date().getFullYear();
-/* through January the home button replays last year, and 回顾 opens on it while the new year is still empty */
-const LOOK_BACK=new Date().getMonth()===0?CUR_YEAR-1:CUR_YEAR;
+/* This year, and the year the home button replays: through January that is still last year (and 回顾 opens on it
+   while the new year is empty). Read again when the date turns over (newDay), so a page left open over New Year's
+   Eve does not stay in the old year. */
+let CUR_YEAR,LOOK_BACK;
+function readClock(){const d=new Date();CUR_YEAR=d.getFullYear();LOOK_BACK=d.getMonth()===0?CUR_YEAR-1:CUR_YEAR;}
+readClock();
 const DEFAULT_CATS=['我们的经历','吃的东西','听的歌','看的剧','纪念日'];
 const MC_SECONDS=60;
 const S={rev:0,db:null,assets:null,dbState:'connecting',photos:[],trash:[],quizlog:[],items:[],quiz:[],notes:[],thoughts:[],wishes:[],settings:{},loaded:{},
@@ -268,7 +271,25 @@ document.addEventListener('click',e=>{
 });
 $('#tp-fx').onchange=()=>{S.fxOn=$('#tp-fx').checked;Pref.set('fx',S.fxOn);FX.enable(S.fxOn);if(window.Scene3D)Scene3D.setAnimate(S.fxOn);};
 $('#tp-snd').onchange=()=>{Snd.on=$('#tp-snd').checked;Pref.set('sound',Snd.on);Snd.play('pop');};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.themeMode==='auto'&&activeTheme()!==S.theme)applyTheme(true);});
+/* The page can stay open over midnight, or sleep in a pocket through it. Once the date has turned: read the year
+   again, then let the automatic theme follow and draw the page again (that part waits while something is typed). */
+let TODAY=new Date().toDateString(),STALE=false;
+function newDay(){
+  const now=new Date().toDateString();
+  if(now!==TODAY){
+    TODAY=now;STALE=true;
+    const was=CUR_YEAR;readClock();
+    if(!S.recapPicked&&S.recapYear===was) S.recapYear=CUR_YEAR;
+  }
+  if(!STALE) return;
+  const a=document.activeElement,wish=$('#wish-in');
+  if((a&&a.matches('input,textarea'))||(wish&&wish.value)) return;
+  STALE=false;
+  if(S.themeMode==='auto'&&activeTheme()!==S.theme) applyTheme(false);else renderThemePanel();
+  rerender();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden) newDay();});
+setInterval(newDay,20e3);
 
 /* ---------- header ---------- */
 function renderHeader(){
@@ -349,16 +370,17 @@ function statEl(n,label,k){return h('div',{class:'stat tilt rv'},waiting(k||'ite
 
 function renderHome(anim){
   const v=mount('v-home',anim);
-  const k=S.theme,th=T.THEMES[k];
+  const k=S.theme;
   const title=S.settings.title||'我们的回忆';
-  const sub=S.settings.subtitle||th.sub;
-  const eyebrow=k==='day'?T.dayGreeting(new Date()):th.greet;
+  const now=new Date();
+  const sub=S.settings.subtitle||T.themeSub(k,now);
+  const eyebrow=T.greeting(k,now);
   const photos=sortedPhotos();
 
   // --- hero ---
   const scene=h('div',{class:'scene'});
-  const now=new Date();
-  scene.innerHTML=(T.SCENES[k]||T.SCENES.day).replace('{{YEAR}}',String(now.getMonth()===11?CUR_YEAR+1:CUR_YEAR));
+  scene.innerHTML=(T.SCENES[k]||T.SCENES.day).replace('{{YEAR}}',String(now.getMonth()===11?CUR_YEAR+1:CUR_YEAR))
+    .replace('{{NY}}',T.arrived('newyear',now)?'HAPPY NEW YEAR':'NEW YEAR');
   scene.classList.add('pre3d');mount3D(scene,k,now); /* pre3d: already the size of the 3D scene, so nothing moves when it arrives */
   let sinceEl=null;const sd=S.settings.since;
   if(sd&&/^\d{4}-\d{2}-\d{2}$/.test(sd)){
@@ -2520,7 +2542,7 @@ function gift(){return GIFT||(GIFT=window.Gift({S,h,run,toast,need,Snd,REDUCE,wh
   changed:()=>{S.rev++;if(S.view==='home') renderHome(false);else if(S.view==='quiz') renderQuizView();else if(S.view==='corner') renderCorner(false);}}));}
 /* ---------- 听的歌 / 看的剧 (media.js) ---------- */
 let MD=null;
-function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,CUR_YEAR,whoName,noteRows,grow,changed:rerender}));}
+function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,get CUR_YEAR(){return CUR_YEAR;},whoName,noteRows,grow,changed:rerender}));}
 
 /* ---------- routing & render ---------- */
 const VIEWS=['home','album','quiz','recap','corner'];

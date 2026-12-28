@@ -87,7 +87,7 @@ window.Story=function(A){
   function pageEnd(year,month,go){
     return {key:'end',end:true,build:()=>{
       const th=T.THEMES[S.theme],all=thoughts().filter(t=>t.text),seen=new Map(ST.pages.map(p=>[p.key,p.name]));
-      return frame(5,'',h('div',{class:'sl-in'},h('div',{class:'kick'},month==null?String(year):year+' 年 '+(month+1)+' 月'),h('h2',{},th.fest?th.greet:'谢谢这一年'),
+      return frame(5,'',h('div',{class:'sl-in'},h('div',{class:'kick'},month==null?String(year):year+' 年 '+(month+1)+' 月'),h('h2',{},th.fest&&T.arrived(S.theme,new Date())?th.greet:'谢谢这一年'),
         h('p',{class:'st-sub'},all.length?'这是我们一路写下的 '+all.length+' 句话':'下一年，也一起记下来。'),
         all.length?h('div',{class:'st-all'},all.map((t,i)=>h('div',{class:'st-stick',style:'--i:'+Math.min(i,16)+';--r:'+A.rot(t.id)/2+'deg'},h('p',{},t.text),h('small',{},whoName(t.who==='B'?1:0)+(seen.get(t.page)?' · '+cut(seen.get(t.page),12):''))))):null,
         h('div',{class:'st-endbtns'},h('button',{class:'btn primary big',type:'button',onclick:close},'收下这份回顾'),h('button',{class:'btn',type:'button',onclick:()=>go(0)},'从头再看'))));
