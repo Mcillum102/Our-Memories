@@ -33,6 +33,8 @@
   const clean = (o) => JSON.parse(JSON.stringify(o == null ? {} : o));
 
   /* ---------- sign-in wall ---------- */
+  /* signing out is for this device only: we share one account, and the other phone should stay signed in */
+  const HERE = { scope: 'local' };
   const wall = (() => {
     const el = document.createElement('div');
     el.className = 'authwall';
@@ -59,6 +61,8 @@
       wall.hidden = false;
       $w('auth-out').hidden = true;
       $w('auth-go').hidden = false;
+      $w('auth-go').disabled = false;
+      $w('auth-go').textContent = '登录';
       $w('auth-email').closest('label').hidden = false;
       $w('auth-pass').closest('label').hidden = false;
       $w('auth-msg').textContent = note || '登录后才能看到内容';
@@ -85,13 +89,43 @@
         btn.disabled = false;
         btn.textContent = '登录';
         if (error) {
-          $w('auth-msg').textContent = /invalid/i.test(error.message) ? '邮箱或密码不对' : '登录失败：' + error.message;
+          $w('auth-msg').textContent = error.name === 'AuthRetryableFetchError' ? '连不上服务器，检查一下网络再试' : /invalid/i.test(error.message) ? '邮箱或密码不对' : '登录失败：' + error.message;
           $w('auth-msg').classList.add('bad');
           return;
         }
         $w('auth-pass').value = '';
         resolve();
       };
+    });
+  }
+  /* The server could not be reached, or answered with an error of its own. That says nothing about who is signed
+     in, so the sign-in is kept: try again on the button, or by itself when the network or the screen comes back. */
+  function askRetry() {
+    return new Promise((resolve) => {
+      const go = $w('auth-go');
+      wall.hidden = false;
+      $w('auth-email').closest('label').hidden = true;
+      $w('auth-pass').closest('label').hidden = true;
+      $w('auth-out').hidden = true;
+      $w('auth-msg').textContent = '连不上服务器，登录还保留着。检查一下网络，再试一次。';
+      $w('auth-msg').classList.add('bad');
+      go.hidden = false;
+      go.disabled = false;
+      go.textContent = '再试一次';
+      const back = () => { if (!document.hidden) again(); };
+      const again = () => {
+        removeEventListener('online', again);
+        document.removeEventListener('visibilitychange', back);
+        go.disabled = true;
+        go.textContent = '连接中…';
+        /* the library answers from memory for a minute after a failed renewal; a retry has to reach the server
+           (an internal field of the pinned 2.121.0: check it again when the version in index.html moves) */
+        sb.auth.lastRefreshFailure = null;
+        resolve();
+      };
+      wall.querySelector('form').onsubmit = (e) => { e.preventDefault(); again(); };
+      addEventListener('online', again);
+      document.addEventListener('visibilitychange', back);
     });
   }
   function showDenied(email) {
@@ -105,19 +139,27 @@
       $w('auth-msg').classList.add('bad');
       const out = $w('auth-out');
       out.hidden = false;
-      out.onclick = async () => { await sb.auth.signOut(); resolve(); };
+      out.onclick = async () => { await sb.auth.signOut(HERE); resolve(); };
     });
   }
 
   let session = null;
+  /* the server saying the token itself is no good (offline, a 5xx or a lost request are not that) */
+  const badToken = (e) => /^PGRST30[13]$/.test(e.code || '') || /\bJWT\b|\bJWS/i.test(e.message || '');
   const authReady = (async () => {
+    let missed = false;
     for (;;) {
-      const { data } = await sb.auth.getSession();
+      const { data, error: lost } = await sb.auth.getSession();
       if (data.session) {
         const { data: ok, error } = await sb.rpc('is_member');
         if (!error && ok === true) { session = data.session; wall.hidden = true; return session; }
-        if (error && /JWT|network|fetch/i.test(error.message || '')) { await sb.auth.signOut(); await askLogin('登录已过期，请重新登录'); continue; }
-        await showDenied(data.session.user && data.session.user.email);
+        if (!error) await showDenied(data.session.user && data.session.user.email);
+        else if (badToken(error)) { await sb.auth.signOut(HERE); await askLogin('登录已过期，请重新登录'); }
+        /* one quiet second try before saying anything: a single lost request is common on a phone */
+        else if (!missed) { missed = true; await new Promise((r) => setTimeout(r, 1200)); }
+        else await askRetry();
+      } else if (lost && lost.name === 'AuthRetryableFetchError') {
+        await askRetry(); /* the token ran out and could not be renewed just now (the library has already retried) */
       } else {
         await askLogin();
       }
@@ -274,7 +316,7 @@
     blobUrl(id) { const e = urls.get(id); return e ? e.u : ''; },
     thumbUrl(id) { const e = urls.get(thumbOf(id)); return e ? e.u : ''; },
     async sign(ids) { await signUrls((ids || []).filter(Boolean)); }, // files that are not in the photos table (the coupons' photos and videos)
-    async signOut() { try { localStorage.removeItem(URLS); } catch (e) { /* nothing kept */ } await sb.auth.signOut(); },
+    async signOut() { try { localStorage.removeItem(URLS); } catch (e) { /* nothing kept */ } await sb.auth.signOut(HERE); },
     get userEmail() { return session && session.user ? session.user.email : ''; },
   };
 })();
