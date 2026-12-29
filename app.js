@@ -396,11 +396,13 @@ const JAR_SVG=`<svg viewBox="0 0 200 250" aria-hidden="true">
 <text x="100" y="215" text-anchor="middle" font-family="Ma Shan Zheng,KaiTi,cursive" font-size="20" fill="#5a4a3a">回忆</text>
 </svg>`;
 
-/* the 3D hero (three.js, about 600 KB) is fetched only once the home page is shown; the drawn scene stands in until then */
+/* the 3D hero (three.js, about 600 KB) is fetched only for a signed-in member, once the home page is shown; the
+   drawn scene stands in until then, and nothing is downloaded behind the sign-in screen */
 let s3d=null;
 function need3D(){
   const add=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.append(s);});
-  return s3d||(s3d=add('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js').then(()=>add('scene3d.js')).then(()=>{if(window.Scene3D) Scene3D.setAnimate(S.fxOn);}));
+  const member=()=>window.claude&&window.claude.use?window.claude.use('db'):null; /* settles once someone is signed in */
+  return s3d||(s3d=Promise.resolve(member()).then(()=>add('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js')).then(()=>add('scene3d.js')).then(()=>{if(window.Scene3D) Scene3D.setAnimate(S.fxOn);}));
 }
 function mount3D(scene,k,now){
   const go=fresh=>{
