@@ -518,7 +518,7 @@ function renderHome(anim){
       h('div',{},sinceEl,cd?h('span',{class:'countdown'},cd):null),
       gift().entry(),
       h('div',{class:'actions'},
-        h('a',{class:'btn primary big',href:'#album'},'添加照片'),
+        h('button',{class:'btn primary big',type:'button',onclick:()=>{const no=noUpload();if(no) toast(no);else $('#home-file').click();}},'添加照片'),
         h('button',{class:'btn big',type:'button',id:'home-write',onclick:()=>openQuick('')},writeText()),
         h('button',{class:'btn big',type:'button',onclick:e=>openStory(LOOK_BACK,null,e)},LOOK_BACK===CUR_YEAR?'看今年回顾':'看 '+LOOK_BACK+' 回顾'),
         h('button',{class:'edit-link',type:'button',onclick:openSite},'设置'))),
@@ -694,12 +694,12 @@ function renderAlbum(anim){
     });
   }
   const fileIn=h('input',{type:'file',accept:'image/*',multiple:true,hidden:true,id:'file-in',onchange:e=>{uploadFiles([...e.target.files]);e.target.value='';}});
-  const canUp=!!S.assets&&!!S.db&&!S.uploading;
+  const canUp=!noUpload();
   v.append(h('div',{class:'toolbar'},
-    h('label',{class:'btn primary'+(canUp?'':' soft'),for:'file-in',onclick:e=>{if(canUp) return;e.preventDefault();toast(S.uploading?'上一批还在传，传完再选':!S.db?'还在连接云端，稍等一下':'现在还不能上传照片（需要编辑权限）');}},S.uploading||'上传照片'),fileIn,
+    h('label',{class:'btn primary'+(canUp?'':' soft'),for:'file-in',onclick:e=>{if(canUp) return;e.preventDefault();toast(noUpload());}},S.uploading||'上传照片'),fileIn,
     tag&&!isGroup(tag)&&all.length?h('button',{class:'btn',type:'button',onclick:()=>openTagPick(tag)},'从相册里挑'):null,
     list.length?h('button',{class:'btn',type:'button',onclick:()=>openShow(list)},'▶ 放映'):null,
-    list.length?h('button',{class:'btn'+(S.sel?' primary':''),type:'button',onclick:()=>{S.sel=S.sel?null:new Set();renderAlbum(false);}},S.sel?'完成':'☑ 多选'):null,
+    list.length?h('button',{class:'btn'+(S.sel?' primary':''),type:'button',onclick:()=>selectMode(!S.sel)},S.sel?'完成':'☑ 多选'):null,
     nTags?h('button',{class:'btn'+(OPENED.has('album-tags')?' on':''),type:'button','aria-expanded':String(OPENED.has('album-tags')),id:'album-tags',
       onclick:()=>{if(OPENED.has('album-tags')) OPENED.delete('album-tags');else OPENED.add('album-tags');renderAlbum(false);}},OPENED.has('album-tags')?'收起标签':'按标签看 · '+nTags):null,
     all.length?h('div',{class:'segmini'},
@@ -773,6 +773,11 @@ function wallCols(){const w=Math.min(innerWidth,1100)-40;return innerWidth<=540?
 let wallN=0;window.addEventListener('resize',()=>{const n=wallCols();if(n!==wallN){wallN=n;if(S.view==='album'&&S.albumMode==='wall') renderAlbum(false);}});
 /* multi-select: tag or re-date many photos at once */
 let selList=[];
+function selectMode(on){
+  if(on===!!S.sel) return;S.sel=on?new Set():null;
+  if(on) bkOpen('selbar',()=>selectMode(false));else bkClosed('selbar'); /* back leaves 多选 and stays in the album */
+  renderAlbum(false);
+}
 const selected=()=>S.sel?S.photos.filter(p=>S.sel.has(p.id)):[];
 function drawSelBar(list){
   if(list) selList=list;
@@ -1021,6 +1026,8 @@ async function fillThumbs(){
 setInterval(fillThumbs,8000);
 /* one photo goes straight up; a batch asks first so it can be tagged in one go */
 const IMG_RE=/\.(jpe?g|png|gif|webp|heic|heif|bmp)$/i,imagesOf=l=>[...l].filter(f=>/^image\//.test(f.type)||IMG_RE.test(f.name));
+const noUpload=()=>S.uploading?'上一批还在传，传完再选':!S.db?'还在连接云端，稍等一下':!S.assets?'现在还不能上传照片（需要编辑权限）':''; /* why not now */
+$('#home-file').onchange=e=>{const files=[...e.target.files];e.target.value='';uploadFiles(files);};
 function uploadFiles(files,tagId,cat){
   if(!files.length||!S.assets||!S.db) return;
   if(S.uploading){toast('上一批还在传，等一下');return;}
@@ -1234,7 +1241,7 @@ window.addEventListener('drop',e=>{
 /* Every layer on top (any window, the photo, the story, the slideshow, the theme panel, a quiz being played) has one
    history step. Back closes the top one: the Android back, a browser's back, or on iPhone a swipe in from the left edge.
    Each step remembers how many layers were open (n), so closing with a button takes exactly the right steps off again. */
-const BK={stack:[],skip:0,t:0};
+const BK={stack:[],skip:0,t:0,next:null}; /* next: a tab tapped while something was still open on top; it opens once those steps are off */
 const bkDepth=()=>{const st=history.state;return st&&st.bk?(st.n||1):0;};
 function bkPush(id){try{history.pushState({bk:id,n:BK.stack.length},'');}catch(e){}}
 function bkOpen(id,close){
@@ -1243,11 +1250,12 @@ function bkOpen(id,close){
 }
 function bkClosed(id){
   const k=BK.stack.findIndex(x=>x.id===id);if(k<0) return;BK.stack.splice(k,1);
-  clearTimeout(BK.t);BK.t=setTimeout(()=>{const extra=bkDepth()-BK.stack.length;if(extra>0){BK.skip++;history.go(-extra);}},0);
+  clearTimeout(BK.t);BK.t=setTimeout(()=>{const extra=bkDepth()-BK.stack.length;if(extra>0){BK.skip++;history.go(-extra);}else bkNext();},0);
 }
+function bkNext(){const to=BK.next;BK.next=null;if(to) tabTo(to);}
 const layerOpen=top=>{const el=document.getElementById(top.id);return el instanceof HTMLDialogElement?el.open:BK.stack.includes(top);};
 addEventListener('popstate',()=>{
-  if(BK.skip){BK.skip--;return;}
+  if(BK.skip){BK.skip--;if(!BK.skip) bkNext();return;}
   const top=BK.stack[BK.stack.length-1];if(!top||bkDepth()>=BK.stack.length) return;
   top.close();
   /* still open (it went back one level, or a form with changes asks first): its step goes back on */
@@ -2902,6 +2910,7 @@ function show(scroll,still){
   if(next!==S.view&&S.view==='quiz'&&Q.on){stopTimer();Q.on=false;Q.token++;bkClosed('quizplay');}
   const keep=still&&DRAWN[next]&&!(next==='album'&&(S.sel||$('#selbar')));
   if(next!=='corner'&&JUST.size){JUST.clear();DRAWN.corner='';} /* next time the finished wishes are at the bottom */
+  if(S.sel) bkClosed('selbar');
   S.view=next;S.albumItem=tagFromHash();S.sel=null;
   VIEWS.forEach(x=>$('#v-'+x).classList.toggle('on',x===S.view));
   renderHeader();
@@ -2934,6 +2943,7 @@ $('#nav').addEventListener('click',e=>{
 });
 function tabTo(hash){ /* false when it is the page already open (then it scrolls to the top) */
   if((location.hash||'#home')===hash){window.scrollTo({top:0,behavior:REDUCE?'auto':'smooth'});return false;}
+  if(BK.stack.length){BK.next=hash;[...BK.stack].reverse().forEach(x=>x.close());return true;} /* a quiz being answered, 多选, the theme panel */
   const next=hash.slice(1).split('/')[0];
   if(S.view==='home'&&next!=='home'){NAV.fromHome=true;location.hash=hash;}
   else if(next==='home'&&NAV.fromHome){NAV.fromHome=false;history.back();}

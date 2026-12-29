@@ -1281,8 +1281,12 @@ body:has(.update-pill) .upfail-pill{top:calc(114px + env(safe-area-inset-top))}
 #mo-photos-wrap[hidden],#mo-date-wrap[hidden],#mo-parent-wrap[hidden]{display:none}
 
 /* messages stay above open windows (they are lifted into the top layer) */
-.toast{top:auto;right:auto;margin:0;border:0;width:auto;height:auto;overflow:visible;max-width:min(92vw,560px);text-align:center;white-space:normal;z-index:300}
+.toast{top:auto;right:auto;margin:0;border:0;width:max-content;height:auto;overflow:visible;max-width:min(92vw,560px);text-align:center;white-space:normal;z-index:300}
 .toast[popover]{inset:auto;left:50%;bottom:calc(92px + env(safe-area-inset-bottom))}
+/* and clear of the small player in the corner (268px high; 200px in the story) */
+body:has(#playerDlg.mini[open]) .toast{bottom:calc(368px + env(safe-area-inset-bottom))}
+body:has(#selbar):has(#playerDlg.mini[open]) .toast{bottom:calc(426px + env(safe-area-inset-bottom))}
+body:has(#playerDlg.mini.instory[open]) .toast{bottom:calc(222px + env(safe-area-inset-bottom))}
 dialog .toast{position:fixed}
 /* the field that is missing glows for a moment */
 .need{outline:2.5px solid var(--bad,#e08a8a)!important;outline-offset:3px;border-radius:10px;animation:need .45s ease}
