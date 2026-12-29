@@ -1241,7 +1241,7 @@ window.addEventListener('drop',e=>{
 /* Every layer on top (any window, the photo, the story, the slideshow, the theme panel, a quiz being played) has one
    history step. Back closes the top one: the Android back, a browser's back, or on iPhone a swipe in from the left edge.
    Each step remembers how many layers were open (n), so closing with a button takes exactly the right steps off again. */
-const BK={stack:[],skip:0,t:0,next:null}; /* next: a tab tapped while something was still open on top; it opens once those steps are off */
+const BK={stack:[],skip:0,t:0,next:null};
 const bkDepth=()=>{const st=history.state;return st&&st.bk?(st.n||1):0;};
 function bkPush(id){try{history.pushState({bk:id,n:BK.stack.length},'');}catch(e){}}
 function bkOpen(id,close){
@@ -1252,7 +1252,13 @@ function bkClosed(id){
   const k=BK.stack.findIndex(x=>x.id===id);if(k<0) return;BK.stack.splice(k,1);
   clearTimeout(BK.t);BK.t=setTimeout(()=>{const extra=bkDepth()-BK.stack.length;if(extra>0){BK.skip++;history.go(-extra);}else bkNext();},0);
 }
-function bkNext(){const to=BK.next;BK.next=null;if(to) tabTo(to);}
+function bkNext(){const go=BK.next;BK.next=null;if(go) go();}
+/* going to another page while a quiz is being answered, 多选 is on or the theme panel is open: those close first, and go
+   runs once their steps are off the history, so none stays behind to swallow a press of back. False when nothing is open. */
+function closeThen(go){
+  if(!BK.stack.length) return false;
+  BK.next=go;[...BK.stack].reverse().forEach(x=>x.close());BK.stack.slice().forEach(x=>bkClosed(x.id));return true;
+}
 const layerOpen=top=>{const el=document.getElementById(top.id);return el instanceof HTMLDialogElement?el.open:BK.stack.includes(top);};
 addEventListener('popstate',()=>{
   if(BK.skip){BK.skip--;if(!BK.skip) bkNext();return;}
@@ -2042,7 +2048,7 @@ async function pickedParent(category){
 const GP={on:false,cat:'',sel:new Set(),was:new Set()};
 let ITE=null; /* {orig, base} of the record being edited, for saveForm */
 let ITwish=null; /* the wish a new entry is written for */
-let ITid=null,ITsent=false; /* a new entry has its id before it is sent: when only the answer got lost, saving again does not make a second one */
+let ITid=null,ITsent=null; /* a new entry has its id before it is sent: when only the answer got lost, saving again does not make a second one. ITsent: what was sent */
 function openGroup(it,cat){
   GP.on=true;QK.slot=null;$('#itemDlg').classList.remove('quick');$('#it-draft').hidden=true;GP.cat=it?it.category:cat;GP.sel=new Set(it?kidsOf(it.id).map(k=>k.id):[]);GP.was=new Set(GP.sel);IT=it;
   $('#it-cat').replaceChildren(h('option',{value:GP.cat},GP.cat));fpClear();FP.dated=false;ITdirty=false;ITask=0;drawFP();
@@ -2141,7 +2147,7 @@ function openItem(it,cat,parent,seed,slot){
   const kc=it?it.category:cat;
   if(kc&&kindOf(kc)){media().edit(it,kc);return;}
   IT=it;seed=it?null:seed||null;ITwish=seed&&seed.wishId||null;
-  const from=it||seed||{};QK.slot=null;ITid=it?null:from.id||crypto.randomUUID();ITsent=!!from.id;
+  const from=it||seed||{};QK.slot=null;ITid=it?null:from.id||crypto.randomUUID();ITsent=from.id?{}:null;
   $('#it-h').textContent=it?'编辑回忆':ITwish?'记下这一天':cat&&isFood(cat)?'添加吃的':cat&&isDay(cat)?'添加纪念日':'添加一条回忆';
   const sel=$('#it-cat');sel.replaceChildren();
   photoCats().forEach(c=>sel.append(h('option',{value:c},c)));
@@ -2303,9 +2309,8 @@ $('#it-save').onclick=async()=>{
 };
 /* the first try simply adds it; after that (or from a draft, which may have been sent before) it is added only if it is not there yet */
 async function sendNew(data){
-  if(!ITsent){ITsent=true;await S.db.collection('items').add(data,ITid);return data;}
-  const said=Object.fromEntries(Object.entries(data).filter(([,v])=>!blank(v)));
-  return S.db.doc('items/'+ITid).change(old=>old?{...old,...said}:data);
+  if(!ITsent){ITsent=data;await S.db.collection('items').add(data,ITid);return data;}
+  return S.db.doc('items/'+ITid).change(old=>old?mergeForm(ITsent,ITsent,data,old).data:data);
 }
 itResetDel=twoStep($('#it-del'),async()=>{
   if(!IT)return;
@@ -2330,6 +2335,7 @@ document.addEventListener('keydown',e=>{
 
 /* ---------- corner: notes & wishes ---------- */
 function renderCorner(anim){
+  const was=$('#wish-in'),typed=was?was.value:'',typing=!!was&&was===document.activeElement; /* a wish half typed when something else changes */
   const v=mount('v-corner',anim);
   v.append(h('div',{class:'page-h'},h('h1',{},'小角落')),h('p',{class:'muted',style:'margin:6px 0 30px'},'贴小纸条、封时间胶囊、列愿望清单——不属于哪一年的那些东西。'));
   // the Christmas coupons: every cell scratched open on the card
@@ -2343,10 +2349,10 @@ function renderCorner(anim){
   const low=w=>!!w.done&&!JUST.has(w.id); /* done ones sink to the bottom, but not from under the finger */
   const wishes=[...S.wishes].sort((a,b)=>(low(a)-low(b))||(a.createdAt||0)-(b.createdAt||0));
   const done=wishes.filter(w=>w.done).length;
-  const inp=h('input',{id:'wish-in',maxlength:'60',placeholder:'想一起做的事，比如：去看一次极光',autocomplete:'off'});
+  const inp=h('input',{id:'wish-in',maxlength:'60',placeholder:'想一起做的事，比如：去看一次极光',autocomplete:'off'});inp.value=typed;
   const addWish=async()=>{
     const text=inp.value.trim();if(!text)return;
-    if(await run(()=>S.db.collection('wishes').add({text,done:false,doneAt:null,createdAt:Date.now()}),'')){inp.value='';Snd.play('pop');}
+    if(await run(()=>S.db.collection('wishes').add({text,done:false,doneAt:null,createdAt:Date.now()}),'')){$('#wish-in').value='';Snd.play('pop');}
   };
   inp.addEventListener('keydown',e=>{if(enterKey(e))addWish();});
   const bar=h('i');
@@ -2356,6 +2362,7 @@ function renderCorner(anim){
       wishes.length?h('div',{class:'wprog'},bar):null,
       wishes.map(w=>wishEl(w))));
   if(wishes.length) requestAnimationFrame(()=>requestAnimationFrame(()=>{bar.style.width=(done/wishes.length*100)+'%';}));
+  if(typing) inp.focus({preventScroll:true});
   reveal(v);
 }
 function noteEl(n,i){
@@ -2948,9 +2955,12 @@ $('#nav').addEventListener('click',e=>{
   const a=e.target.closest('a[href^="#"]');if(!a||e.metaKey||e.ctrlKey||e.shiftKey) return;
   e.preventDefault();tabTo(a.getAttribute('href'));
 });
+$('main').addEventListener('click',e=>{ /* a link on the page itself */
+  const a=e.target.closest('a[href^="#"]');if(a&&closeThen(()=>{location.hash=a.getAttribute('href');})) e.preventDefault();
+},true);
 function tabTo(hash){ /* false when it is the page already open (then it scrolls to the top) */
   if((location.hash||'#home')===hash){window.scrollTo({top:0,behavior:REDUCE?'auto':'smooth'});return false;}
-  if(BK.stack.length){BK.next=hash;[...BK.stack].reverse().forEach(x=>x.close());return true;} /* a quiz being answered, 多选, the theme panel */
+  if(closeThen(()=>tabTo(hash))) return true;
   const next=hash.slice(1).split('/')[0];
   if(S.view==='home'&&next!=='home'){NAV.fromHome=true;location.hash=hash;}
   else if(next==='home'&&NAV.fromHome){NAV.fromHome=false;history.back();}
@@ -3030,7 +3040,10 @@ function subscribe(){
   const onErr=e=>{console.error(e);clearTimeout(slowT);toast(errMsg(e));};
   const list=key=>db.collection(key).onSnapshot(snap=>{
     const arr=snap.docs.map(d=>({id:d.id,...d.data()}));
-    const s=JSON.stringify(arr);const changed=sig[key]!==s;sig[key]=s;
+    /* drawn again when the database changed since last time, or when this screen shows something else (a change made here
+       whose live update got lost, and that was then taken back) */
+    const mine=()=>JSON.stringify(key==='notes'?[S.notes,S.thoughts]:key==='photos'?[S.photos,S.trash]:S[key]),had=mine();
+    const s=JSON.stringify(arr);let changed=sig[key]!==s;sig[key]=s;
     if(key==='notes'){S.notes=arr.filter(n=>n.kind!=='recap');S.thoughts=arr.filter(n=>n.kind==='recap');} /* thoughts written in the story live beside the paper notes */
     else if(key==='photos'){ /* deleted photos wait in 最近删除: everywhere else they are simply not there */
       S.photos=arr.filter(p=>!p.trashedAt);S.trash=arr.filter(p=>p.trashedAt);
@@ -3038,6 +3051,7 @@ function subscribe(){
       if(!snap.metadata.fromCache&&!TRASH.timer) TRASH.timer=setTimeout(purgeTrash,15000);
     }
     else S[key]=arr;
+    changed=changed||had!==mine();
     if(!snap.metadata.fromCache) markLoaded(key);
     if(changed||!S.loaded[key]) rerender();
   },onErr);
