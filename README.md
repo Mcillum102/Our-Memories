@@ -56,4 +56,5 @@ Vercel → Add New → Project → 导入这个仓库。Framework Preset 选 **O
 | `supabase/migrations/001_init.sql` | 表、权限、实时同步、照片 bucket |
 | `supabase/migrations/002_heartbeat.sql` | 防暂停用的一行小表 |
 | `supabase/migrations/003_drop_ledger.sql` | 删掉搬走了的记账表 |
+| `supabase/migrations/004_bucket_video.sql` | 照片 bucket 放行视频、单个文件上限 50 MB（线上已经是这个设置） |
 | `api/keepalive.js` | 每天自动跑 4 次（时间在 `vercel.json` 的 `schedules`），避免 Supabase 免费项目因为没人用被暂停 |
