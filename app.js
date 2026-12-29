@@ -2465,9 +2465,13 @@ function keepPlay(){
   Q.keptToken=Q.token;
   const set=quizSets().find(x=>x.id===Q.open);
   const rec={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),set:Q.open||'',title:set&&set.title||'',at:Date.now(),score:Q.score,max:Q.list.length*1000,log:Q.log.map(l=>({...l}))};
-  const plays=[rec,...(S.quizlog||[])].slice(0,100);S.quizlog=plays;
-  run(()=>S.db.doc('settings/quizlog').set({plays}),'');
+  changeLog(plays=>[rec,...plays.filter(p=>p.id!==rec.id)].slice(0,100),'');
   return true;
+}
+/* shown at once, then applied to the list as stored: a round finished on the other phone meanwhile stays in it */
+function changeLog(edit,okMsg){
+  S.quizlog=edit(S.quizlog||[]);
+  run(()=>S.db.doc('settings/quizlog').change(old=>({...old,plays:edit(old&&old.plays||[])})),okMsg);
 }
 function playWhen(ts){const d=new Date(ts);return d.getFullYear()+' 年 '+(d.getMonth()+1)+' 月 '+d.getDate()+' 日 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
 function drawPlays(v,set){
@@ -2477,7 +2481,7 @@ function drawPlays(v,set){
     h('div',{class:'block-h'},h('h2',{},'答题记录'),h('span',{class:'muted',style:'font-size:14px'},'答过 '+plays.length+' 次 · 最高 '+best+' 分')),
     plays.map(p=>{
       const good=(p.log||[]).filter(l=>l.good).length,gone=h('button',{class:'btn small',type:'button'},'删掉这条');
-      twoStep(gone,()=>{const left=(S.quizlog||[]).filter(x=>x.id!==p.id);S.quizlog=left;run(()=>S.db.doc('settings/quizlog').set({plays:left}),'删掉了');drawQuiz();});
+      twoStep(gone,()=>{changeLog(list=>list.filter(x=>x.id!==p.id),'删掉了');drawQuiz();});
       return h('details',{class:'qplay'},
         h('summary',{},h('span',{class:'qp-when'},playWhen(p.at)),h('span',{class:'qp-score'},(p.score||0)+' / '+(p.max||0)),h('span',{class:'muted qp-n'},'对了 '+good+' / '+(p.log||[]).length)),
         h('ol',{class:'qp-list'},(p.log||[]).map(l=>h('li',{class:l.good?'ok':'no'},
