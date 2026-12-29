@@ -2042,6 +2042,7 @@ async function pickedParent(category){
 const GP={on:false,cat:'',sel:new Set(),was:new Set()};
 let ITE=null; /* {orig, base} of the record being edited, for saveForm */
 let ITwish=null; /* the wish a new entry is written for */
+let ITid=null,ITsent=false; /* a new entry has its id before it is sent: when only the answer got lost, saving again does not make a second one */
 function openGroup(it,cat){
   GP.on=true;QK.slot=null;$('#itemDlg').classList.remove('quick');$('#it-draft').hidden=true;GP.cat=it?it.category:cat;GP.sel=new Set(it?kidsOf(it.id).map(k=>k.id):[]);GP.was=new Set(GP.sel);IT=it;
   $('#it-cat').replaceChildren(h('option',{value:GP.cat},GP.cat));fpClear();FP.dated=false;ITdirty=false;ITask=0;drawFP();
@@ -2105,8 +2106,8 @@ function openQuick(slot,seed){
   openItem(null,null,null,{...seed,...kept},slot);
   $('#it-draft').hidden=!kept;
 }
-/* the form as it would be saved, without what the draft does not decide */
-const qkForm=()=>{const {createdAt,wishId,...f}=itemForm();return f;};
+/* the form as it would be saved, without what the draft does not decide; with the id, so a draft that did get through is not saved twice */
+const qkForm=()=>{const {createdAt,wishId,...f}=itemForm();return {...f,id:ITid};};
 function qkKeep(){
   clearTimeout(QK.t);if(QK.slot==null) return;
   const f=qkForm(),s=JSON.stringify(f);if(s===QK.was) return;QK.was=s;
@@ -2140,7 +2141,7 @@ function openItem(it,cat,parent,seed,slot){
   const kc=it?it.category:cat;
   if(kc&&kindOf(kc)){media().edit(it,kc);return;}
   IT=it;seed=it?null:seed||null;ITwish=seed&&seed.wishId||null;
-  const from=it||seed||{};QK.slot=null;
+  const from=it||seed||{};QK.slot=null;ITid=it?null:from.id||crypto.randomUUID();ITsent=!!from.id;
   $('#it-h').textContent=it?'编辑回忆':ITwish?'记下这一天':cat&&isFood(cat)?'添加吃的':cat&&isDay(cat)?'添加纪念日':'添加一条回忆';
   const sel=$('#it-cat');sel.replaceChildren();
   photoCats().forEach(c=>sel.append(h('option',{value:c},c)));
@@ -2283,7 +2284,7 @@ $('#it-save').onclick=async()=>{
   const parent=await pickedParent(category);if(parent===null){FP.busy=false;return;}
   if(parent) data.parent=parent;else delete data.parent;
   let id=IT&&IT.id,saved=data;
-  const ok=id?!!(saved=await saveForm(id,ITE,data)):await run(async()=>{id=(await S.db.collection('items').add(data)).id;},'');
+  const ok=id?!!(saved=await saveForm(id,ITE,data)):await run(async()=>{saved=await sendNew(data);id=ITid;},'');
   FP.busy=false;
   if(ok){
     if(!files.length) toast(ITwish&&!IT?'记下了。点「看这条回忆」可以加照片':'已保存');
@@ -2300,6 +2301,12 @@ $('#it-save').onclick=async()=>{
     if(files.length) runUpload(files,id);
     qkSaved();$('#itemDlg').close();const now={id,...saved};if(!inYear(now,S.recapYear)) S.recapYear=yearOf(now);Snd.play('pop');if(S.view==='recap')renderRecap(false);else if(S.view!=='album') rerender();if($('#memDlg').open) drawMem();}
 };
+/* the first try simply adds it; after that (or from a draft, which may have been sent before) it is added only if it is not there yet */
+async function sendNew(data){
+  if(!ITsent){ITsent=true;await S.db.collection('items').add(data,ITid);return data;}
+  const said=Object.fromEntries(Object.entries(data).filter(([,v])=>!blank(v)));
+  return S.db.doc('items/'+ITid).change(old=>old?{...old,...said}:data);
+}
 itResetDel=twoStep($('#it-del'),async()=>{
   if(!IT)return;
   const gone=IT,kids=isGroup(gone)?kidsOf(gone.id):[];
