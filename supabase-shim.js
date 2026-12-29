@@ -39,6 +39,9 @@
     const el = document.createElement('div');
     el.className = 'authwall';
     el.hidden = true;
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-labelledby', 'auth-title');
     el.innerHTML =
       '<form class="authbox" autocomplete="on" novalidate>' +
       '<div class="auth-head">' +
@@ -51,11 +54,37 @@
       '<button class="btn primary" id="auth-go" type="submit">登录</button>' +
       '<button class="btn" id="auth-out" type="button" hidden>换个账号登录</button>' +
       '</div></form>';
-    document.addEventListener('DOMContentLoaded', () => document.body.append(el));
+    /* once only: moving it later would throw the cursor (and a phone's keyboard) out of its boxes */
+    document.addEventListener('DOMContentLoaded', () => { if (!el.isConnected) document.body.append(el); });
     if (document.body) document.body.append(el);
     return el;
   })();
   const $w = (id) => wall.querySelector('#' + id);
+
+  /* While the sign-in screen is up, the page behind it cannot be tabbed into, tapped or scrolled. Everything goes
+     back the way it was when the screen leaves. */
+  const held = new Set();
+  const hold = (el) => { if (el !== wall && el.nodeType === 1 && el.tagName !== 'SCRIPT' && !el.inert) { el.inert = true; held.add(el); } };
+  const later = new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach(hold)));
+  let came = null;
+  function show() {
+    if (!wall.hidden) return;
+    came = document.activeElement;
+    wall.hidden = false;
+    [...document.body.children].forEach(hold);
+    later.observe(document.body, { childList: true });
+    document.documentElement.classList.add('auth-open');
+  }
+  function shut() {
+    if (wall.hidden) return;
+    if (wall.contains(document.activeElement)) document.activeElement.blur();
+    wall.hidden = true;
+    later.disconnect();
+    held.forEach((el) => { el.inert = false; });
+    held.clear();
+    document.documentElement.classList.remove('auth-open');
+    if (came && came !== document.body && came.isConnected) came.focus({ preventScroll: true });
+  }
 
   /* A phone's keyboard covers the page without making it any shorter. Keep the sign-in screen to the part that can
      still be seen, so the box scrolls up to the button. */
@@ -75,7 +104,7 @@
   function askLogin(note) {
     return new Promise((resolve) => {
       const form = wall.querySelector('form');
-      wall.hidden = false;
+      show();
       $w('auth-out').hidden = true;
       $w('auth-go').hidden = false;
       $w('auth-go').disabled = false;
@@ -120,7 +149,7 @@
   function askRetry() {
     return new Promise((resolve) => {
       const go = $w('auth-go');
-      wall.hidden = false;
+      show();
       $w('auth-email').closest('label').hidden = true;
       $w('auth-pass').closest('label').hidden = true;
       $w('auth-out').hidden = true;
@@ -147,7 +176,7 @@
   }
   function showDenied(email) {
     return new Promise((resolve) => {
-      wall.hidden = false;
+      show();
       wall.querySelector('form').onsubmit = (e) => e.preventDefault();
       $w('auth-email').closest('label').hidden = true;
       $w('auth-pass').closest('label').hidden = true;
@@ -169,7 +198,7 @@
       const { data, error: lost } = await sb.auth.getSession();
       if (data.session) {
         const { data: ok, error } = await sb.rpc('is_member');
-        if (!error && ok === true) { session = data.session; wall.hidden = true; return session; }
+        if (!error && ok === true) { session = data.session; shut(); return session; }
         if (!error) await showDenied(data.session.user && data.session.user.email);
         else if (badToken(error)) { await sb.auth.signOut(HERE); await askLogin('登录已过期，请重新登录'); }
         /* one quiet second try before saying anything: a single lost request is common on a phone */

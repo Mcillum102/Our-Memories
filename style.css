@@ -801,6 +801,8 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 .authwall{position:fixed;inset:0;z-index:300;display:flex;overflow:auto;overscroll-behavior:contain;background:var(--bg,#10241d);box-shadow:0 0 0 100vmax var(--bg,#10241d);
   padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
 .authwall[hidden]{display:none}
+html.auth-open,html.auth-open body{overflow:hidden} /* the page behind stays put */
+html.auth-open{scrollbar-gutter:auto} /* no empty strip beside the sign-in screen on a computer */
 .auth-head,.auth-body{display:grid;gap:12px}
 .authbox{margin:auto;width:min(360px,100%);display:grid;gap:12px;padding:26px 22px;border-radius:22px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow),0 20px 60px rgba(0,0,0,.4)}
 .authbox h2{margin:0;font-family:var(--serif);font-size:26px}
