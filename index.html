@@ -21,6 +21,8 @@
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700;900&family=Ma+Shan+Zheng&display=swap" onload="this.onload=null;this.rel='stylesheet'">
 <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@500;700;900&family=Ma+Shan+Zheng&display=swap"></noscript>
 <link rel="stylesheet" href="style.css">
+<!-- loaded here so the page is in the right theme from the first paint -->
+<script src="themes.js"></script>
 </head>
 <body>
 <canvas id="fx-back" aria-hidden="true"></canvas>
@@ -385,7 +387,6 @@
 <div class="toast" id="toast" role="status"></div>
 <div id="dropzone" popover="manual"><div id="dropzone-text"></div></div>
 
-<script src="themes.js"></script>
 <script src="fx.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
 <script src="config.js"></script>

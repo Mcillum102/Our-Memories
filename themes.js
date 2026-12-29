@@ -58,6 +58,12 @@ function autoTheme(now){
   return 'winter';
 }
 
+/* Wear the theme at once: this file is loaded in <head>, well before app.js (and the sign-in screen) arrive.
+   The saved choice is read the way app.js reads it. */
+let pick='auto';
+try{const v=localStorage.getItem('mem.theme');if(v!=null) pick=JSON.parse(v);}catch(e){}
+document.documentElement.dataset.theme=THEMES[pick]?pick:autoTheme(new Date());
+
 function nextFestival(key,now){
   now=startOfDay(now||new Date());
   const y=now.getFullYear();
