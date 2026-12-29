@@ -229,12 +229,15 @@ main{position:relative;z-index:2;max-width:1100px;margin:0 auto;padding:calc(84p
 .jar svg{width:100%;height:auto;overflow:visible}
 .jar .slip{animation:bob 3s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
 .jar-hint{font-size:13px;margin-top:6px}
+.jar-f{display:grid;justify-items:center;gap:8px;margin-top:2px}
+.jar-f .edit-link{min-height:36px}
+.jar-f .chips{justify-content:center}
 .jar-out{min-height:220px;display:grid;place-items:center;perspective:900px}
 .flip{animation:flipin .7s cubic-bezier(.2,.9,.3,1.1)}
 @keyframes flipin{from{opacity:0;transform:rotateY(-90deg) translateY(30px) scale(.8)}to{opacity:1;transform:none}}
 @keyframes jarshake{0%,100%{transform:none}15%{transform:rotate(-8deg) translateY(-6px)}30%{transform:rotate(7deg)}45%{transform:rotate(-6deg) translateY(-4px)}60%{transform:rotate(5deg)}80%{transform:rotate(-2deg)}}
 @keyframes bob{0%,100%{transform:translateY(0) rotate(var(--r,0deg))}50%{transform:translateY(-5px) rotate(calc(var(--r,0deg) + 4deg))}}
-.slipcard{max-width:360px;width:100%;background:var(--paper);color:#4a4038;border-radius:4px;padding:22px 24px;box-shadow:var(--shadow);position:relative;transform:rotate(-1.5deg);border-top:6px solid var(--sc,var(--accent))}
+.slipcard{border:0;font:inherit;text-align:left;cursor:pointer;max-width:360px;width:100%;background:var(--paper);color:#4a4038;border-radius:4px;padding:22px 24px;box-shadow:var(--shadow);position:relative;transform:rotate(-1.5deg);border-top:6px solid var(--sc,var(--accent))}
 .slipcard small{color:#8a7b6c;display:block;margin-bottom:6px}
 .slipcard h3{font-family:var(--serif);margin:0 0 6px;font-size:22px}
 .slipcard p{margin:0;font-family:var(--hand);font-size:20px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}

@@ -540,7 +540,7 @@ function renderHome(anim){
   const out=h('div',{class:'jar-out',id:'jar-out'},h('div',{class:'muted',style:'text-align:center'},'抽出来的回忆会出现在这里'));
   const jar=h('button',{class:'jar',type:'button','aria-label':'抽一条回忆'});jar.innerHTML=JAR_SVG;
   jar.addEventListener('click',()=>drawJar(jar,out));
-  v.append(h('div',{class:'block jar-block rv'},h('div',{class:'jar-col'},jar,h('div',{class:'muted jar-hint'},'点一下罐子，抽一条回忆')),out));
+  v.append(h('div',{class:'block jar-block rv'},h('div',{class:'jar-col'},jar,h('div',{class:'muted jar-hint'},'点一下罐子，抽一条回忆'),jarFilter()),out));
 
   // --- 3D photo ring ---
   if(photos.length>=3){
@@ -563,25 +563,48 @@ function renderHome(anim){
   if(sinceEl&&anim) countUp($('#since-n'),+sinceEl.dataset.days,1800);
   reveal(v);
 }
-let lastJar=null;
+/* 回忆罐. Everything in the pool comes out once before anything comes out twice, and never one of the last few drawn:
+   five in a big pool, half of a small one. The last ones are remembered on this phone, so tomorrow does not start with them.
+   Sealed notes and photos in 最近删除 are not in the jar. */
+const JAR={y:0,k:'',open:false,n:new Map(),last:[].concat(Pref.get('jarLast',[]))}; /* y, k: only this year, only this kind; n: how often each came out since the page was opened */
+const jarAll=()=>[...S.photos.map(d=>({kind:'photo',d,k:'照片'})),...real(S.items).map(d=>({kind:'item',d,k:d.category})),...S.notes.filter(n=>!isSealed(n)).map(d=>({kind:'note',d,k:'小纸条'}))];
+const jarIn=(x,y)=>x.kind==='item'?inYear(x.d,y):yearOf(x.d)===y;
+const jarPool=(y=JAR.y,k=JAR.k)=>jarAll().filter(x=>(!y||jarIn(x,y))&&(!k||x.k===k));
+function jarPick(pool){
+  if(!pool.length) return null;
+  const ids=new Set(pool.map(x=>x.d.id)),keep=Math.min(5,Math.floor(pool.length/2)),just=keep?JAR.last.filter(id=>ids.has(id)).slice(-keep):[];
+  const times=x=>JAR.n.get(x.d.id)||0,can=pool.filter(x=>!just.includes(x.d.id)),low=can.reduce((m,x)=>Math.min(m,times(x)),Infinity),fair=can.filter(x=>times(x)===low);
+  const pick=fair[Math.floor(Math.random()*fair.length)],id=pick.d.id;
+  JAR.n.set(id,low+1);JAR.last=[...JAR.last.filter(x=>x!==id),id].slice(-20);Pref.set('jarLast',JAR.last);
+  return pick;
+}
+/* 筛选, folded away until asked for: only choices that have something in them */
+function jarFilter(){
+  const box=h('div',{class:'jar-f'}),draw=()=>{
+    const all=jarAll(),ys=years().filter(y=>all.some(x=>jarIn(x,y))),ks=[...cats(),'照片','小纸条'].filter(k=>all.some(x=>x.k===k));
+    if(!ys.includes(JAR.y)) JAR.y=0;if(!ks.includes(JAR.k)) JAR.k='';
+    if(ys.length<2&&ks.length<2){box.replaceChildren();return;}
+    const on=[JAR.y?JAR.y+' 年':'',JAR.k].filter(Boolean).join(' · ');
+    const chips=(list,cur,put,text)=>h('div',{class:'chips'},list.map(v=>h('button',{type:'button',class:'chip'+(v===cur?' on':''),'aria-pressed':String(v===cur),onclick:()=>{put(v);draw();}},text(v))));
+    box.replaceChildren(h('button',{type:'button',class:'edit-link','aria-expanded':String(JAR.open),onclick:()=>{JAR.open=!JAR.open;draw();}},on?'只抽 '+on+'（'+jarPool().length+' 条）':'筛选'),
+      ...(JAR.open?[ys.length>1?chips([0,...ys],JAR.y,v=>{JAR.y=v;},v=>v||'全部年份'):'',ks.length>1?chips(['',...ks],JAR.k,v=>{JAR.k=v;},v=>v||'全部类型'):'']:[]));
+  };
+  JAR.fold=()=>{if(JAR.open){JAR.open=false;draw();}}; /* once something is drawn the choices make room for it */
+  draw();return box;
+}
 function drawJar(jar,out){
-  const pool=[];
-  S.photos.forEach(p=>pool.push({kind:'photo',d:p}));
-  real(S.items).forEach(i=>pool.push({kind:'item',d:i}));
-  S.notes.filter(n=>!isSealed(n)).forEach(n=>pool.push({kind:'note',d:n}));
+  const pick=jarPick(jarPool());
   jar.classList.remove('shake');void jar.offsetWidth;jar.classList.add('shake');Snd.play('pop');
   const [cx,cy]=center(jar);FX.burst(cx,cy-20,14);
-  if(!pool.length){out.replaceChildren(h('div',{class:'muted',style:'text-align:center'},'罐子还是空的，先去放点回忆进来吧。'));return;}
-  let pick=pool[Math.floor(Math.random()*pool.length)];
-  if(pool.length>1) while(pick.d.id===lastJar) pick=pool[Math.floor(Math.random()*pool.length)];
-  lastJar=pick.d.id;
+  if(!pick){out.replaceChildren(h('div',{class:'muted',style:'text-align:center'},JAR.y||JAR.k?'这个范围里还没有东西，换一个试试。':'罐子还是空的，先去放点回忆进来吧。'));return;}
+  JAR.fold();
   setTimeout(()=>{
     let card;
     if(pick.kind==='photo'){
       card=polaroid(pick.d,sortedPhotos(),{cls:'flip'});card.style.maxWidth='280px';
     }else if(pick.kind==='item'){
       const it=pick.d;
-      card=h('div',{class:'slipcard flip',style:'--sc:'+catColor(it.category)},h('small',{},it.category+(it.date?' · '+fmtDays(it,true):'')),h('h3',{},it.title),noteRows(it));
+      card=h('button',{type:'button',class:'slipcard flip',style:'--sc:'+catColor(it.category),onclick:()=>openMemory(it.id)},h('small',{},it.category+(it.date?' · '+fmtDays(it,true):'')),h('h3',{},it.title),noteRows(it));
     }else{
       const n=pick.d;
       card=h('div',{class:'note flip',style:'--nc:'+(/^#[0-9a-f]{6}$/i.test(n.color||'')?n.color:'#ffe27a')+';--rot:-2deg;width:260px'},h('p',{},n.text),h('div',{class:'by'},n.by?'— '+n.by:''));
