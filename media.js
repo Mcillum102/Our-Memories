@@ -3,7 +3,7 @@
    没开通时直接粘 YouTube 链接也能加。播放器必须看得见（YouTube 的规定）。
    海报来自 Bangumi 和中文维基百科（都不用账号和 key），也能自己传图。 */
 window.Media=function(A){
-  const {S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,whoName,noteRows}=A;
+  const {S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,whoName,noteRows,saveForm,copyOf}=A;
 
   /* ---------- 搜索框的小工具：停顿一下再搜，中文输入法没选完字不搜 ---------- */
   function liveSearch(input,box,search,draw,wait,min){
@@ -333,18 +333,25 @@ window.Media=function(A){
   dlg.addEventListener('click',e=>{if(e.target===dlg&&!isMini()) dismiss();});
 
   /* ---------- 共用的保存 ---------- */
-  async function save(it,category,data){
+  function entry(it,category,data){
     const full={category,date:'',createdAt:it?it.createdAt||Date.now():Date.now(),year:it?A.yearOf(it):(S.view==='recap'?S.recapYear:A.CUR_YEAR),...data};
     if(it&&it.order!=null) full.order=it.order;
-    let id=it&&it.id;
-    const ok=await run(async()=>{
-      if(id) await S.db.doc('items/'+id).set(full);else id=(await S.db.collection('items').add(full)).id;
-    },'已保存');
-    if(!ok) return false;
-    const i=S.items.findIndex(x=>x.id===id); /* show it before the live update lands */
-    if(i<0) S.items=[...S.items,{id,...full}];else S.items=S.items.map(x=>x.id===id?{id,...full}:x);
-    A.changed();
+    return full;
+  }
+  /* what saveForm needs to know about the window as it opened */
+  const opened=(it,category,data)=>it?{orig:copyOf(it),base:entry(it,category,data)}:null;
+  async function save(it,category,data,edit){
+    const full=entry(it,category,data);
+    let id=it&&it.id,saved=full;
+    if(id){saved=await saveForm(id,edit,full);if(!saved) return false;toast('已保存');}
+    else if(!await run(async()=>{id=(await S.db.collection('items').add(full)).id;},'已保存')) return false;
+    putLocal(id,saved);
     return id;
+  }
+  function putLocal(id,data){ /* on the page before the live update lands */
+    const i=S.items.findIndex(x=>x.id===id);
+    if(i<0) S.items=[...S.items,{id,...data}];else S.items=S.items.map(x=>x.id===id?{id,...data}:x);
+    A.changed();
   }
   async function remove(it){
     if(!await run(()=>S.db.doc('items/'+it.id).delete(),'已删除')) return false;
@@ -366,9 +373,13 @@ window.Media=function(A){
   const countSongs=()=>{const it=itemById(N.id);$('#sg-count').textContent=it?'现在有 '+(it.songs||[]).length+' 首':'';};
   function addOne(id,song,undo){
     N.chain=N.chain.then(async()=>{ /* one after another, so quick taps don't overwrite each other */
-      const it=itemById(id);if(!it) return;
-      const songs=it.songs||[];if(songs.some(x=>x.id===song.id)) return;
-      if(!await save(it,it.category,{title:it.title,note:it.note||'',note2:it.note2||'',songs:[...songs,song]})) undo();
+      const it=itemById(id);if(!it||(it.songs||[]).some(x=>x.id===song.id)) return;
+      let saved=null;
+      const ok=await run(async()=>{saved=await S.db.doc('items/'+id).change(old=>{ /* onto the list as it is now */
+        if(!old) throw new Error('gone');
+        const songs=old.songs||[];return songs.some(x=>x.id===song.id)?undefined:{...old,songs:[...songs,song]};
+      });},'已保存');
+      if(!ok) undo();else putLocal(id,saved);
       countSongs();
     }).catch(e=>{console.error(e);undo();});
   }
@@ -380,7 +391,7 @@ window.Media=function(A){
   $('#sg-done').onclick=()=>$('#songDlg').close();
 
   /* ---------- 编辑歌单：名字、顺序、移出、删除 ---------- */
-  const L={it:null,cat:'',songs:[],busy:false};
+  const L={it:null,cat:'',songs:[],busy:false,edit:null};
   function drawPicked(){
     $('#ls-picked-h').hidden=$('#ls-picked').hidden=!L.it;
     $('#ls-picked-h').textContent='歌单里的歌（'+L.songs.length+'）';
@@ -396,15 +407,17 @@ window.Media=function(A){
     L.it=it||null;L.cat=it?it.category:category;L.songs=(it&&it.songs||[]).slice();
     $('#ls-h').textContent=it?'编辑歌单':'新建歌单';
     $('#ls-title').value=it?it.title||'':'';$('#ls-note').value=it?it.note||'':'';$('#ls-note2').value=it?it.note2||'':'';
+    L.edit=opened(L.it,L.cat,listForm());
     drawPicked();$('#ls-del').hidden=!it;resetListDel();
     $('#listDlg').showModal();
   }
+  const listForm=()=>({title:$('#ls-title').value.trim(),note:$('#ls-note').value.trim(),note2:$('#ls-note2').value.trim(),songs:L.songs.slice()});
   $('#ls-cancel').onclick=()=>$('#listDlg').close();
   $('#ls-save').onclick=async()=>{
-    const title=$('#ls-title').value.trim();if(!title){toast('给歌单起个名字');return;}
+    if(!$('#ls-title').value.trim()){toast('给歌单起个名字');return;}
     if(L.busy) return;L.busy=true;
     try{
-      const id=await save(L.it,L.cat,{title,note:$('#ls-note').value.trim(),note2:$('#ls-note2').value.trim(),songs:L.songs});
+      const id=await save(L.it,L.cat,listForm(),L.edit);
       if(!id) return;
       $('#listDlg').close();
       if(!L.it){openPlayer(id);addSongs(id);} /* a new one goes straight on to picking songs */
@@ -449,7 +462,7 @@ window.Media=function(A){
     const hits=[...bgm.filter(hit),...wiki.filter(x=>hit(x)&&!bgm.some(b=>key(b.title)===key(x.title)))];
     return (hits.length?hits:[...bgm,...wiki]).slice(0,8);
   }
-  const E={it:null,cat:'',pick:{},status:'',busy:false};
+  const E={it:null,cat:'',pick:{},status:'',busy:false,edit:null};
   function drawChips(){
     const row=(box,all,now,set)=>$(box).replaceChildren(...Object.entries(all).map(([k,label])=>
       h('button',{type:'button',class:'chip'+(now===k?' on':''),'aria-pressed':String(now===k),onclick:()=>{set(now===k?'':k);drawChips();}},label)));
@@ -476,9 +489,16 @@ window.Media=function(A){
     E.status=it?it.status||'':F.status==='none'?'':F.status; /* a new one starts as what is being looked at */
     $('#sh-h').textContent=it?'编辑':'添加剧 / 电影 / 综艺';
     $('#sh-title').value=it?it.title||'':'';$('#sh-note').value=it?it.note||'':'';$('#sh-note2').value=it?it.note2||'':'';$('#sh-url').value=it?it.url||'':'';
+    E.edit=opened(E.it,E.cat,showForm());
     resetShowSearch();
     drawPoster();drawChips();$('#sh-del').hidden=!it;resetShowDel();
     $('#showDlg').showModal();
+  }
+  function showForm(){
+    let url=$('#sh-url').value.trim();
+    if(url&&!/^https?:\/\//i.test(url)) url='https://'+url;
+    return {title:$('#sh-title').value.trim(),note:$('#sh-note').value.trim(),note2:$('#sh-note2').value.trim(),url,poster:E.pick.poster||'',posterId:E.pick.posterId||null,
+      sub:E.pick.sub||'',overview:E.pick.overview||'',type:E.pick.type||'',status:E.status};
   }
   $('#sh-file').onchange=async()=>{
     const f=$('#sh-file').files[0];$('#sh-file').value='';
@@ -490,14 +510,11 @@ window.Media=function(A){
   $('#sh-cancel').onclick=()=>$('#showDlg').close();
   $('#sh-save').onclick=async()=>{
     if(E.up){toast('海报还在上传，等一下再保存');return;}
-    const title=$('#sh-title').value.trim();if(!title){toast('写个名字吧');return;}
-    let url=$('#sh-url').value.trim();
-    if(url&&!/^https?:\/\//i.test(url)) url='https://'+url;
+    if(!$('#sh-title').value.trim()){toast('写个名字吧');return;}
     if(E.busy) return;E.busy=true;
     try{
       const old=E.it&&E.it.posterId;
-      if(await save(E.it,E.cat,{title,note:$('#sh-note').value.trim(),note2:$('#sh-note2').value.trim(),url,poster:E.pick.poster||'',posterId:E.pick.posterId||null,
-          sub:E.pick.sub||'',overview:E.pick.overview||'',type:E.pick.type||'',status:E.status})){
+      if(await save(E.it,E.cat,showForm(),E.edit)){
         if(old&&old!==E.pick.posterId&&S.assets) S.assets.delete(old).catch(e=>console.error(e));
         if(!E.it&&!matches({type:E.pick.type,sub:E.pick.sub,status:E.status})){F.type=F.status='';A.changed();} /* never hide what was just added */
         $('#showDlg').close();if($('#showView').open) drawShow();

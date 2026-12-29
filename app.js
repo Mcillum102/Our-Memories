@@ -106,11 +106,11 @@ function catColor(name){const i=cats().indexOf(name);return 'var(--c'+(((i<0?0:i
 let toastT;
 /* Messages used to sit under any open window (a window is drawn above the whole page), so "写个名称吧" and the like
    were never seen. Now the message is lifted above the windows each time it shows. */
-function toast(msg){
+function toast(msg,ms){
   const t=$('#toast');t.textContent=msg;
   if(t.showPopover){if(!t.popover) t.popover='manual';try{if(t.matches(':popover-open')) t.hidePopover();t.showPopover();}catch(e){}}
   else{const top=[...document.querySelectorAll('dialog[open]')].filter(d=>d.matches(':modal')).pop();if((top||document.body)!==t.parentNode) (top||document.body).append(t);}
-  t.classList.remove('show');void t.offsetWidth;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),3600);
+  t.classList.remove('show');void t.offsetWidth;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),ms||3600);
 }
 document.addEventListener('close',e=>{const t=$('#toast');if(t&&e.target&&e.target!==document.body&&e.target.contains&&e.target.contains(t)) document.body.append(t);},true);
 /* say what is missing, and show where: the field glows and comes into view */
@@ -135,6 +135,55 @@ async function run(fn,okMsg){
   if(!S.db){toast('云端还没连上，暂时不能保存');return false;}
   try{await fn();if(okMsg)toast(okMsg);return true;}
   catch(e){console.error(e);toast(errMsg(e));return false;}
+}
+/* 保存 in a window over a record that is already there writes only what was changed in that window, on top of what
+   the database holds now, so what the other one saved meanwhile stays. */
+const blank=v=>v===undefined||v===null||v==='';
+const sameData=(a,b)=>a===b||(blank(a)&&blank(b))||(!!a&&!!b&&typeof a==='object'&&typeof b==='object'&&Array.isArray(a)===Array.isArray(b)&&
+  [...new Set([...Object.keys(a),...Object.keys(b)])].every(k=>sameData(a[k],b[k]))); /* the database does not keep the order of keys */
+const copyOf=it=>{const o=JSON.parse(JSON.stringify(it));delete o.id;return o;};
+const TOGETHER=[['date','dates','visits'],['place','placeId','lat','lng'],['poster','posterId']]; /* these only make sense as one */
+const groupOf=k=>TOGETHER.find(g=>g.includes(k))||[k];
+/* one song list changed on both phones: what either added stays, what either took out goes, the order is the saver's */
+function mergeList(base,mine,theirs){
+  const ids=l=>new Set(l.map(x=>x.id)),was=ids(base),now=ids(theirs),my=ids(mine);
+  return [...mine.filter(x=>now.has(x.id)||!was.has(x.id)),...theirs.filter(x=>!was.has(x.id)&&!my.has(x.id))];
+}
+/* orig: the record when the window opened; base: the window as it first read; mine: as it reads now; theirs: the
+   record now. clash: what was changed on both sides, differently. */
+function mergeForm(orig,base,mine,theirs){
+  const data={...theirs},clash=[],seen=new Set();
+  for(const key of new Set([...Object.keys(base),...Object.keys(mine)])){
+    if(seen.has(key)) continue;
+    const g=groupOf(key);g.forEach(k=>seen.add(k));
+    if(g.every(k=>sameData(base[k],mine[k]))) continue; /* not touched in this window */
+    if(key==='songs'){data.songs=mergeList(base.songs||[],mine.songs||[],theirs.songs||[]);continue;}
+    if(g.some(k=>!sameData(orig[k],theirs[k]))&&g.some(k=>!sameData(theirs[k],mine[k]))) clash.push(g[0]);
+    for(const k of g){if(mine[k]===undefined) delete data[k];else data[k]=mine[k];}
+  }
+  return {data,clash};
+}
+function clashText(clash,theirs){
+  const NAMES={title:'名称',date:'日期',place:'地点',category:'分类',parent:'所在的合集',url:'链接',status:'状态',type:'类型',poster:'海报'};
+  const name=k=>k==='note'?whoName(0)+'写的话':k==='note2'?whoName(1)+'写的话':NAMES[k]||'内容';
+  const now=clash.length===1&&['title','note','note2','place'].includes(clash[0])?String(theirs[clash[0]]||''):'';
+  return '对方刚刚也改了'+[...new Set(clash.map(name))].join('、')+(now?'（现在是「'+(now.length>20?now.slice(0,20)+'…':now)+'」）':'')+'。再点一次保存用你这里写的，想留对方的就点取消。';
+}
+/* edit: {orig, base} kept from when the window opened. Gives what is stored now, or null (and says why) to leave the window open. */
+async function saveForm(id,edit,mine){
+  let theirs=null,clash=[],gone=false,saved=null;
+  const ok=await run(async()=>{
+    saved=await S.db.doc('items/'+id).change(old=>{
+      theirs=old;clash=[];gone=!old&&!edit.gone;
+      if(!old) return gone?undefined:mine; /* deleted meanwhile: said first, a second 保存 puts it back */
+      const m=mergeForm(edit.orig,edit.base,mine,old);clash=m.clash;
+      return clash.length?undefined:m.data;
+    });
+  },'');
+  if(!ok) return null;
+  if(gone){edit.gone=true;toast('这条刚刚被删掉了。再点一次保存，会按你这里写的重新建回来。',6000);return null;}
+  if(clash.length){for(const k of clash.flatMap(groupOf)) edit.orig[k]=theirs[k];toast(clashText(clash,theirs),6000);return null;}
+  return saved;
 }
 function twoStep(btn,action){
   let armed=false,t;const orig=btn.textContent;
@@ -718,9 +767,13 @@ async function addGroup(category,title){
 /* the entry of that name to use again: in the same 合集, or outside of any */
 const sameTag=(c,t,parent)=>real(S.items).find(i=>i.category===c&&(i.title||'').trim()===t&&((parentOf(i)||{}).id||null)===(parent||null));
 async function addVisit(id,date){
-  const it=itemById(id),v={date,place:'',note:''},visits=[...it.visits,v].sort((a,b)=>a.date.localeCompare(b.date)),f=dateFields(visits.map(x=>x.date)),patch={visits,date:f.date,dates:f.dates||null};
-  if(!await run(()=>S.db.doc('items/'+id).update(patch),'')) return -1;
-  S.items=S.items.map(x=>x.id===id?{...x,...patch}:x);return visits.indexOf(v);
+  const v={date,place:'',note:''};let at=-1,saved=null;
+  if(!await run(async()=>{saved=await S.db.doc('items/'+id).change(old=>{ /* added to the times it has now, not the ones this screen has */
+    if(!old) throw new Error('gone');
+    const visits=[...(old.visits||[]),v].sort((a,b)=>a.date.localeCompare(b.date)),f=dateFields(visits.map(x=>x.date));at=visits.indexOf(v);
+    return {...old,visits,date:f.date,dates:f.dates||null};
+  });},'')) return -1;
+  S.items=S.items.map(x=>x.id===id?{id,...saved}:x);return at;
 }
 function dayFor(it,own){
   const days=daysOf(it);if(days.length<2||!/^\d{4}-\d{2}-\d{2}$/.test(own||'')) return days[0];
@@ -904,9 +957,12 @@ function placeHome(it,visit){if(!it||isGroup(it)) return null;const vis=visitsOf
 /* a place typed while adding photos: an entry (or a time) that has none takes it, and so do its photos without one */
 async function givePlace(id,visit,where){
   const it=itemById(id),home=placeHome(it,visit);if(!where||!home||home.place) return;
-  const pl={place:where.place,placeId:where.placeId||null},vis=visitsOf(it);
-  const patch=vis.length?{visits:it.visits.map((v,i)=>i===visit?{...v,...pl}:v)}:{...pl,...(it.visits&&it.visits.length===1?{visits:[{...it.visits[0],...pl}]}:{})};
-  await S.db.doc('items/'+id).update(patch);Object.assign(it,patch);
+  const pl={place:where.place,placeId:where.placeId||null};
+  const saved=await S.db.doc('items/'+id).change(old=>{
+    const now=old&&{...old,id},h=placeHome(now,visit);if(!h||h.place) return undefined; /* it has one by now */
+    return {...old,...(visitsOf(now).length?{visits:old.visits.map((v,i)=>i===visit?{...v,...pl}:v)}:{...pl,...(old.visits&&old.visits.length===1?{visits:[{...old.visits[0],...pl}]}:{})})};
+  });
+  Object.assign(it,saved);const vis=visitsOf(it);
   for(const p of (vis.length?visitPhotos(it).each[visit]||[]:photosOf(id)).filter(p=>!p.place)){await S.db.doc('photos/'+p.id).update(pl);Object.assign(p,pl);}
 }
 function ulPlace(){ /* the place box: filled in from where the photos go, until it is typed in */
@@ -1099,7 +1155,7 @@ function appBack(){
 })();
 
 /* lightbox */
-const LB={list:[],i:0,photo:null,busy:false};
+const LB={list:[],i:0,photo:null,busy:false,was:null};
 let lbResetDel=()=>{};
 function openLB(id,list){
   LB.list=[...(list&&list.length?list:sortedPhotos())];
@@ -1115,6 +1171,7 @@ function fillLB(){
   im.classList.toggle('sized',!!(cur.w&&cur.h));im.dataset.full=full;im.src=low;
   if(full!==low){const x=new Image();x.src=full;x.decode().then(()=>{if(im.dataset.full===full) im.src=full;}).catch(()=>{if(im.dataset.full===full) im.src=full;});}
   $('#lb-caption').value=cur.caption||'';$('#lb-place').value=cur.place||'';geoShow('lb',cur);$('#lb-date').value=cur.date||'';
+  LB.was=lbData(cur);
   $('#lb-count').textContent=(LB.i+1)+' / '+LB.list.length;
   $('#lb-prev').hidden=$('#lb-next').hidden=LB.list.length<2;
   drawLbTags(cur);$('#lb-left').hidden=true;
@@ -1184,15 +1241,25 @@ async function setTags(p,itemIds,k,again,msg){
       Object.assign(shown,patch);drawLbTags(cur);
       if(patch.date) $('#lb-date').value=patch.date; /* so 保存 does not write the old values back */
       if('place' in patch){$('#lb-place').value=patch.place||'';geoShow('lb',patch);}
+      const now=lbData(shown);if(patch.date) LB.was.date=now.date;if('place' in patch){LB.was.place=now.place;LB.was.placeId=now.placeId;}
     }
     if(S.view==='album') renderAlbum(false);
   }
 }
 const lbData=p=>({caption:$('#lb-caption').value.trim(),place:$('#lb-place').value.trim(),placeId:LBgeo&&$('#lb-place').value.trim()&&LBgeo.placeId||null,date:$('#lb-date').value||p.date||isoDate(new Date())});
+/* Only what was changed on this screen is written, compared with what the boxes held when the photo came up: a
+   caption the other one saved meanwhile is not put back to the old one. */
+function lbChanged(now){
+  const was=LB.was||{},d={};
+  if(now.caption!==was.caption) d.caption=now.caption;
+  if(now.date!==was.date) d.date=now.date;
+  if(now.place!==was.place||now.placeId!==was.placeId){d.place=now.place;d.placeId=now.placeId;}
+  return d;
+}
 function lbKeep(){ /* moving on to another photo saves what was typed on this one */
   const p=LB.list[LB.i];if(!p||!S.db) return;
-  const d=lbData(p);if(d.caption===(p.caption||'')&&d.place===(p.place||'')&&d.date===(p.date||'')) return;
-  Object.assign(p,d);run(()=>S.db.doc('photos/'+p.id).update(d),'已保存');
+  const now=lbData(p),d=lbChanged(now);if(!Object.keys(d).length) return;
+  LB.was=now;Object.assign(p,d);run(()=>S.db.doc('photos/'+p.id).update(d),'已保存');
 }
 function lbStep(d){if(LB.list.length<2)return;lbKeep();LB.i=(LB.i+d+LB.list.length)%LB.list.length;LBP.reset();fillLB();}
 $('#lb-prev').onclick=()=>lbStep(-1);$('#lb-next').onclick=()=>lbStep(1);
@@ -1200,8 +1267,9 @@ $('#lb-close').onclick=()=>$('#lb').close();
 $('#lb').addEventListener('close',()=>{lbKeep();bkClosed('lb');}); /* a date or caption changed and then 关闭 (or back) is kept, not lost */
 $('#lb-save').onclick=async()=>{
   const p=LB.list[LB.i];if(!p)return;
-  const data=lbData(p);
-  if(await run(()=>S.db.doc('photos/'+p.id).update(data),'已保存')){Object.assign(p,data);$('#lb').close();if(S.view==='album') renderAlbum(false);}
+  const now=lbData(p),data=lbChanged(now);
+  if(!Object.keys(data).length){toast('已保存');$('#lb').close();return;}
+  if(await run(()=>S.db.doc('photos/'+p.id).update(data),'已保存')){LB.was=now;Object.assign(p,data);$('#lb').close();if(S.view==='album') renderAlbum(false);}
 };
 lbResetDel=twoStep($('#lb-del'),async()=>{
   const p=LB.list[LB.i];if(!p)return;
@@ -1584,23 +1652,33 @@ function dayForm(open){
   box.scrollIntoView({block:'nearest',behavior:REDUCE?'auto':'smooth'});
 }
 $('#mv-cancel').onclick=()=>dayForm(false);
+/* what one more day (or one more time) changes on an entry; words when it cannot be added */
+function dayPatch(it,date,place,note,geo){
+  const vis=visitsOf(it),days=daysOf(it);
+  if(!vis.length&&days.length>1) return days.includes(date)?'这一天已经在里面了':dateFields([...days,date]); /* a stretch of days: just one more day */
+  const list=vis.length?it.visits:days.length?[{date:it.date,place:it.place||'',note:'',...(geoOf(it)||{})}]:[];
+  if(list.some(v=>v.date===date&&(v.place||'')===place)) return '这一天已经有了';
+  const all=[...list,{date,place,note,...(place&&geo||{})}].sort((a,b)=>a.date.localeCompare(b.date)),f=dateFields(all.map(v=>v.date));
+  return {visits:all,date:f.date,dates:f.dates||null,place:'',placeId:null,lat:null,lng:null};
+}
 $('#mv-save').onclick=async()=>{
   const it=itemById(MEM.id),date=$('#mv-date').value,place=$('#mv-place').value.trim();
   if(!it||MEM.busy) return;
   if(!date){need($('.pk[data-for=mv-date]')||$('#mv-date'),'先选日期');return;}
-  const vis=visitsOf(it),days=daysOf(it);let patch;
-  if(!vis.length&&days.length>1){ /* a stretch of days: just one more day */
-    if(days.includes(date)){toast('这一天已经在里面了');return;}
-    patch=dateFields([...days,date]);
-  }else{
-    const list=vis.length?it.visits:days.length?[{date:it.date,place:it.place||'',note:'',...(geoOf(it)||{})}]:[];
-    if(list.some(v=>v.date===date&&(v.place||'')===place)){toast('这一天已经有了');return;}
-    const all=[...list,{date,place,note:$('#mv-note').value.trim(),...(place&&MVgeo||{})}].sort((a,b)=>a.date.localeCompare(b.date)),f=dateFields(all.map(v=>v.date));
-    patch={visits:all,date:f.date,dates:f.dates||null,place:'',placeId:null,lat:null,lng:null};
-  }
-  MEM.busy=true;const ok=await run(()=>S.db.doc('items/'+it.id).update(patch),'已加上 '+fmtDay(date));MEM.busy=false;
+  const note=$('#mv-note').value.trim(),geo=MVgeo;
+  let patch=dayPatch(it,date,place,note,geo),saved=null;
+  if(typeof patch==='string'){toast(patch);return;}
+  MEM.busy=true;
+  const ok=await run(async()=>{saved=await S.db.doc('items/'+it.id).change(old=>{
+    if(!old) throw new Error('gone');
+    patch=dayPatch({...old,id:it.id},date,place,note,geo); /* worked out again on what is there now */
+    return typeof patch==='string'?undefined:{...old,...patch};
+  });},'');
+  MEM.busy=false;
   if(!ok) return;
-  S.items=S.items.map(x=>x.id===it.id?{...x,...patch}:x);dayForm(false);
+  if(typeof patch==='string'){toast(patch);return;}
+  toast('已加上 '+fmtDay(date));
+  S.items=S.items.map(x=>x.id===it.id?{id:it.id,...saved}:x);dayForm(false);
   const now=itemById(it.id),maps=visitsOf(now).filter(hasMap),k=visitsOf(now).findIndex(v=>v.date===date&&(v.place||'')===place);
   MEM.v=Math.max(0,maps.findIndex(v=>v.date===date&&(v.place||'')===place));drawMem();
   if(S.view==='recap') renderRecap(false);
@@ -1618,7 +1696,7 @@ $('#memDlg').addEventListener('close',()=>{MEM.back=[];bkClosed('memDlg');});
 $('#mem-edit').onclick=()=>{const it=itemById(MEM.id);if(it) openItem(it);};
 $('#mem-move').onclick=()=>openMove(MEM.id);
 /* 移动 / 改日期: put an entry on another day, in another 合集 or section, in one small window; its photos come along */
-const MO={id:null};
+const MO={id:null,was:null};
 function openMove(id){
   const it=itemById(id);if(!it||isGroup(it)||kindOf(it.category)) return;MO.id=id;
   const multi=!!(it.dates&&it.dates.length>1)||visitsOf(it).length>0,ps=photosOf(id);
@@ -1628,6 +1706,7 @@ function openMove(id){
   $('#mo-photos-t').textContent=ps.length>1?'这 '+ps.length+' 张照片也一起改到这一天':'照片也一起改到这一天';
   $('#mo-cat').replaceChildren(...cats().filter(c=>!kindOf(c)).map(c=>h('option',{value:c},c)));$('#mo-cat').value=it.category;
   moParents(parentOf(it)?it.parent:'');
+  MO.was={cat:$('#mo-cat').value,parent:$('#mo-parent').value||'',date:$('#mo-date').value}; /* what the window read when it opened */
   $('#moDlg').showModal();
 }
 function moParents(want){
@@ -1640,17 +1719,18 @@ $('#mo-cancel').onclick=()=>$('#moDlg').close();
 $('#mo-save').onclick=async()=>{
   const it=itemById(MO.id);if(!it||MO.busy) return;
   const day=$('#mo-date-wrap').hidden?'':$('#mo-date').value,cat=$('#mo-cat').value,parent=$('#mo-parent').value||'';
-  const patch={};
-  if(cat!==it.category) patch.category=cat;
-  if(parent!==((parentOf(it)||{}).id||'')) patch.parent=parent;
-  if(day&&day!==it.date) patch.date=day;
-  const fix=day&&$('#mo-photos').checked?photosOf(MO.id).filter(p=>p.date!==day):[];
+  const patch={}; /* only what was changed here, so a move made on the other phone is not undone */
+  if(cat!==MO.was.cat) patch.category=cat;
+  if(parent!==MO.was.parent) patch.parent=parent;
+  if(day&&day!==MO.was.date) patch.date=day;
+  const to=patch.date||(day&&it.date); /* a date not touched here is the one the entry has now */
+  const fix=to&&$('#mo-photos').checked?photosOf(MO.id).filter(p=>p.date!==to):[];
   if(!Object.keys(patch).length&&!fix.length){$('#moDlg').close();return;}
   MO.busy=true;
   try{
     if(Object.keys(patch).length&&!await run(()=>S.db.doc('items/'+MO.id).update(patch),'')) return;
     Object.assign(it,patch);
-    if(fix.length) await patchPhotos(fix,p=>withOwn(p,{date:day}),'');
+    if(fix.length) await patchPhotos(fix,p=>withOwn(p,{date:to}),'');
     $('#moDlg').close();Snd.play('pop');
     const g=patch.parent?itemById(patch.parent):null;
     toast(['已'+(patch.category||'parent' in patch?'移到'+(g?'「'+g.title+'」':'「'+(patch.category||it.category)+'」'):'改好'),patch.date?fmtDay(patch.date):'',fix.length?fix.length+' 张照片也改到了这一天':''].filter(Boolean).join('，'));
@@ -1815,14 +1895,20 @@ async function pickedParent(category){
   return await addGroup(category,t)||null;
 }
 /* the same window edits a 合集: its name, words, and what is in it */
-const GP={on:false,cat:'',sel:new Set()};
+const GP={on:false,cat:'',sel:new Set(),was:new Set()};
+let ITE=null; /* {orig, base} of the record being edited, for saveForm */
 function openGroup(it,cat){
-  GP.on=true;GP.cat=it?it.category:cat;GP.sel=new Set(it?kidsOf(it.id).map(k=>k.id):[]);IT=it;
+  GP.on=true;GP.cat=it?it.category:cat;GP.sel=new Set(it?kidsOf(it.id).map(k=>k.id):[]);GP.was=new Set(GP.sel);IT=it;
   $('#it-cat').replaceChildren(h('option',{value:GP.cat},GP.cat));fpClear();FP.dated=false;ITdirty=false;ITask=0;drawFP();
   $('#it-h').textContent=it?'编辑合集':'新建合集';$('#it-title').placeholder=isFood(GP.cat)?'例如：在福州吃的美食':'合集的名字';$('#it-title').value=it?it.title||'':'';
   $('#it-note').value=it?it.note||'':'';$('#it-note2').value=it?it.note2||'':'';
   $('#itemDlg').classList.add('grouping');drawKids();$('#it-del').hidden=!it;itResetDel();
+  ITE=it?{orig:copyOf(it),base:groupForm()}:null;
   if(!$('#itemDlg').open) $('#itemDlg').showModal();
+}
+function groupForm(){
+  const old=IT||{};
+  return {category:GP.cat,title:$('#it-title').value.trim(),group:true,note:$('#it-note').value.trim(),note2:$('#it-note2').value.trim(),date:old.date||isoDate(new Date()),place:'',...(old.picks?{picks:old.picks}:{}),createdAt:old.createdAt||Date.now()};
 }
 function drawKids(){
   const list=real(S.items).filter(i=>i.category===GP.cat).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
@@ -1833,14 +1919,16 @@ function drawKids(){
         h('span',{},h('b',{},k.title||'（未命名）'),h('small',{},[fmtDays(k),up&&!(IT&&up.id===IT.id)?'现在在「'+up.title+'」里':''].filter(Boolean).join(' · '))),h('em',{class:on?'':'off'},on?'✓':'＋'));})):'');
 }
 async function saveGroup(){
-  const title=$('#it-title').value.trim();if(!title){need($('#it-title'),'先给合集起个名字');return;}
+  if(!$('#it-title').value.trim()){need($('#it-title'),'先给合集起个名字');return;}
   if(FP.busy) return;FP.busy=true;
   try{
-    const old=IT||{},data={category:GP.cat,title,group:true,note:$('#it-note').value.trim(),note2:$('#it-note2').value.trim(),date:old.date||isoDate(new Date()),place:'',...(old.picks?{picks:old.picks}:{}),createdAt:old.createdAt||Date.now()};
-    let id=old.id;const fresh=!id;
-    if(!await run(async()=>{if(id) await S.db.doc('items/'+id).set(data);else id=(await S.db.collection('items').add(data)).id;},'')) return;
-    S.items=itemById(id)?S.items.map(x=>x.id===id?{id,...data}:x):[...S.items,{id,...data}];
-    const change=real(S.items).filter(k=>k.category===GP.cat&&GP.sel.has(k.id)!==(k.parent===id));
+    const data=groupForm();
+    let id=IT&&IT.id,saved=data;const fresh=!id;
+    if(id){saved=await saveForm(id,ITE,data);if(!saved) return;}
+    else if(!await run(async()=>{id=(await S.db.collection('items').add(data)).id;},'')) return;
+    S.items=itemById(id)?S.items.map(x=>x.id===id?{id,...saved}:x):[...S.items,{id,...saved}];
+    /* only what was ticked or unticked here: something the other one just put in stays in */
+    const change=real(S.items).filter(k=>k.category===GP.cat&&GP.sel.has(k.id)!==GP.was.has(k.id)&&GP.sel.has(k.id)!==(k.parent===id));
     if(!await setParent(change,k=>GP.sel.has(k.id)?id:'')) return;
     ITdirty=false;$('#itemDlg').close();toast('已保存');Snd.play('pop');
     if(S.view==='recap') renderRecap(false);
@@ -1879,7 +1967,21 @@ function openItem(it,cat,parent){
   $('#it-place').value=it?it.place||'':'';
   geoShow('it',it);if(VIS.on) visGo(0);
   $('#it-del').hidden=!it;itResetDel();
+  ITE=it?{orig:copyOf(it),base:itemForm()}:null;
   $('#itemDlg').showModal();
+}
+/* the memory as the window reads now: noted when it opens, and again on 保存 */
+function itemForm(){
+  if(VIS.on) visKeep();
+  const data={category:$('#it-cat').value,title:$('#it-title').value.trim(),note:$('#it-note').value.trim(),note2:$('#it-note2').value.trim(),...dateFields(CAL.many?[...CAL.days]:[$('#it-date').value]),place:$('#it-place').value.trim(),...(ITgeo||{}),
+    createdAt:IT?IT.createdAt||Date.now():Date.now()};
+  const up=$('#it-parent').value;if(up&&up!=='new') data.parent=up;
+  if(IT&&IT.picks) data.picks=IT.picks;
+  if(VIS.on){
+    const clean=[...VIS.list].sort((x,y)=>String(x.date).localeCompare(String(y.date))).map(({_k,...v})=>v);
+    if(clean.length>1||clean[0].note){for(const k of ['place','placeId','lat','lng','dates']) delete data[k];Object.assign(data,dateFields(clean.map(v=>v.date)),{place:'',visits:clean});}
+  }
+  return data;
 }
 /* several visits share the date and place boxes: VIS.list holds them all, VIS.i is the one being edited */
 const VIS={on:false,list:[],i:0};
@@ -1968,33 +2070,26 @@ $('#it-save').onclick=async()=>{
   if(GP.on){saveGroup();return;}
   const category=$('#it-cat').value;
   if(FP.split){saveSplit(category);return;}
-  const title=$('#it-title').value.trim();
-  if(!title){need($('#it-title'),isFood(category)?'先写菜名或店名':'先写个名称');return;}
-  const data={category,title,note:$('#it-note').value.trim(),note2:$('#it-note2').value.trim(),...dateFields(CAL.many?[...CAL.days]:[$('#it-date').value]),place:$('#it-place').value.trim(),...(ITgeo||{}),
-    createdAt:IT?IT.createdAt||Date.now():Date.now()};
+  if(!$('#it-title').value.trim()){need($('#it-title'),isFood(category)?'先写菜名或店名':'先写个名称');return;}
   if(VIS.on){
     visKeep();const none=VIS.list.findIndex(v=>!v.date);
     if(none>=0){visGo(none);need($('.pk[data-for=it-date]')||$('#it-date'),'第 '+(none+1)+' 次还没选日期');return;}
-    const list=[...VIS.list].sort((x,y)=>x.date.localeCompare(y.date));
-    VIS.moves=IT?list.filter(v=>v._k!=null).map(v=>[v._k,v]):[];
-    const clean=list.map(({_k,...v})=>v);
-    if(list.length>1||list[0].note){for(const k of ['place','placeId','lat','lng','dates']) delete data[k];Object.assign(data,dateFields(clean.map(v=>v.date)),{place:'',visits:clean});}
+    VIS.moves=IT?[...VIS.list].sort((x,y)=>x.date.localeCompare(y.date)).filter(v=>v._k!=null).map(v=>[v._k,v]):[];
   }
   if(CAL.many&&!CAL.days.size){need($('#it-cal'),'在日历上点一下日期');return;}
-  if(IT&&IT.picks) data.picks=IT.picks;
+  const data=itemForm();
   const food=photoFirst(category),files=food?FP.list.filter(x=>x.file).map(x=>x.file):[],ids=food?FP.list.filter(x=>x.id).map(x=>x.id):[];
   if(food&&!IT&&!files.length&&!ids.length){need($('#it-photos'),isFood(category)?'吃的东西要先加一张照片':'先加一张照片');return;}
   if(files.length&&(S.uploading||!S.assets)){toast(S.uploading?'上一批照片还在传，等一下再保存':'现在还不能上传照片');return;}
   if(FP.busy) return;FP.busy=true;
   const parent=await pickedParent(category);if(parent===null){FP.busy=false;return;}
-  if(parent) data.parent=parent;
-  let id=IT&&IT.id;
-  const ok=await run(async()=>{
-    if(id) await S.db.doc('items/'+id).set(data);else id=(await S.db.collection('items').add(data)).id;
-  },files.length?'':'已保存');
+  if(parent) data.parent=parent;else delete data.parent;
+  let id=IT&&IT.id,saved=data;
+  const ok=id?!!(saved=await saveForm(id,ITE,data)):await run(async()=>{id=(await S.db.collection('items').add(data)).id;},'');
   FP.busy=false;
   if(ok){
-    S.items=itemById(id)?S.items.map(x=>x.id===id?{id,...data}:x):[...S.items,{id,...data}];
+    if(!files.length) toast('已保存');
+    S.items=itemById(id)?S.items.map(x=>x.id===id?{id,...saved}:x):[...S.items,{id,...saved}];
     if(ids.length) await patchPhotos(S.photos.filter(p=>ids.includes(p.id)),p=>withOwn(p,{itemIds:[...new Set([...(p.itemIds||[]),id])],...tagFill(id,p)}),'');
     if(IT&&visitsOf(IT).length&&VIS.moves&&VIS.moves.length){ /* a time that got another date or place: its photos go with it */
       const old=visitsOf(IT),{each}=visitPhotos(IT),go=[];
@@ -2005,7 +2100,7 @@ $('#it-save').onclick=async()=>{
     const was=IT&&!IT.dates&&!visitsOf(IT).length&&IT.date,moved=was&&!data.dates&&!data.visits&&data.date!==was?photosOf(id).filter(p=>p.date===was&&!ids.includes(p.id)):[];
     if(moved.length&&await patchPhotos(moved,()=>({date:data.date}),'')) toast('已保存，'+moved.length+' 张照片的日期也改成了 '+fmtDay(data.date));
     if(files.length) runUpload(files,id);
-    $('#itemDlg').close();if(!inYear(data,S.recapYear)) S.recapYear=yearOf(data);Snd.play('pop');if(S.view==='recap')renderRecap(false);if($('#memDlg').open) drawMem();}
+    $('#itemDlg').close();const now={id,...saved};if(!inYear(now,S.recapYear)) S.recapYear=yearOf(now);Snd.play('pop');if(S.view==='recap')renderRecap(false);if($('#memDlg').open) drawMem();}
 };
 itResetDel=twoStep($('#it-del'),async()=>{
   if(!IT)return;
@@ -2542,7 +2637,7 @@ function gift(){return GIFT||(GIFT=window.Gift({S,h,run,toast,need,Snd,REDUCE,wh
   changed:()=>{S.rev++;if(S.view==='home') renderHome(false);else if(S.view==='quiz') renderQuizView();else if(S.view==='corner') renderCorner(false);}}));}
 /* ---------- 听的歌 / 看的剧 (media.js) ---------- */
 let MD=null;
-function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,get CUR_YEAR(){return CUR_YEAR;},whoName,noteRows,grow,changed:rerender}));}
+function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,get CUR_YEAR(){return CUR_YEAR;},whoName,noteRows,grow,saveForm,copyOf,changed:rerender}));}
 
 /* ---------- routing & render ---------- */
 const VIEWS=['home','album','quiz','recap','corner'];
