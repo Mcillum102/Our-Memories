@@ -1197,6 +1197,18 @@ html:has(dialog:modal){overflow:hidden}
 html{scrollbar-gutter:stable}
 /* a new version is out: one tap reloads */
 .update-pill{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top));transform:translateX(-50%);z-index:90;padding:9px 18px;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink,#fff);font:inherit;font-size:14px;font-weight:600;box-shadow:0 10px 30px -8px rgba(0,0,0,.45);cursor:pointer;white-space:nowrap;animation:pkin .3s ease}
+/* photos that did not upload: the button stays until they are sent or let go (below the update button if both show) */
+.upfail-pill{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top));transform:translateX(-50%);z-index:90;padding:9px 18px;border:0;border-radius:999px;background:var(--ink);color:var(--bg);font:inherit;font-size:14px;font-weight:600;box-shadow:0 10px 30px -8px rgba(0,0,0,.45);cursor:pointer;white-space:nowrap}
+body:has(.update-pill) .upfail-pill{top:calc(114px + env(safe-area-inset-top))}
+#upf-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+#upf-list li{display:flex;gap:10px;align-items:center;min-width:0}
+#upf-list :is(img,i){width:48px;height:48px;border-radius:8px;object-fit:cover;flex:none;background:var(--line);display:grid;place-items:center;font-style:normal}
+#upf-list span{display:grid;min-width:0}
+#upf-list b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#upf-list small{font-size:12.5px;color:var(--muted)}
+#upf-drop.only{order:1}
+#upFailDlg .dlg-actions{flex-wrap:wrap}
+#upFailDlg .dlg-actions .btn{white-space:nowrap;padding-inline:14px}
 /* waiting for the cloud: soft placeholders instead of "nothing here yet" */
 .skel .pol{cursor:default;pointer-events:none}
 .skel .pol i{display:block;width:100%;border-radius:1px}

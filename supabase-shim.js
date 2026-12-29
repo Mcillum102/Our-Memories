@@ -325,8 +325,11 @@
     collection(name) {
       if (!DOC_TABLES.has(name)) throw new Error('unknown collection ' + name);
       return {
-        async add(data) {
-          const { data: row, error } = await sb.from(name).insert({ data: clean(data) }).select('id').single();
+        /* with an id of the caller's choosing, adding twice still leaves one record: 23505 means the first try got
+           through and only its answer was lost */
+        async add(data, id) {
+          const { data: row, error } = await sb.from(name).insert(id ? { id, data: clean(data) } : { data: clean(data) }).select('id').single();
+          if (error && id && error.code === '23505') return { id };
           if (error) throw wrap(error);
           return { id: row.id };
         },
@@ -389,10 +392,11 @@
   }
   const YEAR = '31536000'; // a stored photo never changes, so browsers may keep it
   const assets = {
-    async upload(blob) {
-      const id = crypto.randomUUID();
+    async upload(blob, own) {
+      const id = own || crypto.randomUUID();
       const { error } = await sb.storage.from(BUCKET).upload(id, blob, { contentType: blob.type || 'image/jpeg', upsert: false, cacheControl: YEAR });
-      if (error) throw wrap(error);
+      /* the same id again: the file got there the first time */
+      if (error && !(own && /already.?exists|duplicate/i.test(error.message || ''))) throw wrap(error);
       await signUrls([id]);
       return { id };
     },

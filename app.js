@@ -1022,27 +1022,76 @@ $('#ul-save').onclick=async()=>{
     runUpload(files,id||null,isNew,visit,day,where);
   }finally{UL.busy=false;}
 };
+/* Uploading. Each photo is a job that remembers how far it got, so trying again only does what is left. Its file and
+   its record get their ids here: sending either one twice (the first answer may just have been lost) changes nothing. */
+const UP={failed:[],summary:''}; /* the ones that did not get through, until they are sent or let go */
 async function runUpload(files,tagId,keepDates,visit,day,where){ /* tagId: one for all, or a list with one for each file; day: a date chosen by hand; where: a place typed for them */
   if(S.uploading){toast('上一批还在传，等一下');return;}
+  const at=Date.now();
+  await sendPhotos(Array.from(files,(file,i)=>({file,tagId:Array.isArray(tagId)?tagId[i]:tagId,keepDates,visit,day,where,createdAt:at+i,photoId:crypto.randomUUID(),assetId:crypto.randomUUID()})));
+}
+async function sendPhoto(job){
+  const tag=job.tagId?itemById(job.tagId)||null:null,where=job.where;
+  if(!job.when){const when=takenAt(job.file,await exifTaken(job.file));if(job.day) when.date=job.day;job.when=when;}
+  const when=job.when;
+  const fill=tag&&!job.keepDates?tagFill(tag.id,when,job.visit):{},own=(fill.date&&fill.date!==when.date)||fill.place?{own:{date:when.date,time:when.time,place:'',placeId:null}}:{};
+  const {blob,w,h:hh,thumb}=job.pic||(job.pic=await prepImage(job.file));
+  if(!job.stored){job.tried=true;await S.assets.upload(blob,job.assetId);job.stored=true;}
+  if(S.assets.addThumb) await S.assets.addThumb(job.assetId,thumb).catch(e=>console.warn('small copy',e)); /* fillThumbs tries again */
+  await S.db.collection('photos').add({assetId:job.assetId,caption:'',place:tag&&tag.place||'',itemIds:tag?[tag.id]:[],w,h:hh,
+    date:when.date,time:when.time,createdAt:job.createdAt,...own,...fill,...(where?{place:where.place,placeId:where.placeId||null}:{})},job.photoId);
+}
+async function sendPhotos(jobs){
   const quiet=S.view==='album'&&!$('#memDlg').open; /* the album button already shows progress */
-  let ok=0;
-  for(let i=0;i<files.length;i++){
-    S.uploading='上传中 '+(i+1)+' / '+files.length+'…';renderAlbum(false);if(!quiet) toast(S.uploading);
-    try{
-      const f=files[i],one=Array.isArray(tagId)?tagId[i]:tagId,tag=one?itemById(one)||null:null;
-      const when=takenAt(f,await exifTaken(f));if(day) when.date=day;
-      const fill=tag&&!keepDates?tagFill(tag.id,when,visit):{},own=(fill.date&&fill.date!==when.date)||fill.place?{own:{date:when.date,time:when.time,place:'',placeId:null}}:{};
-      const {blob,w,h:hh,thumb}=await prepImage(f);
-      const up=await S.assets.upload(blob);
-      if(S.assets.addThumb) await S.assets.addThumb(up.id,thumb).catch(e=>console.warn('small copy',e)); /* fillThumbs tries again */
-      await S.db.collection('photos').add({assetId:up.id,caption:'',place:tag&&tag.place||'',itemIds:tag?[tag.id]:[],w,h:hh,
-        date:when.date,time:when.time,createdAt:Date.now()+i,...own,...fill,...(where?{place:where.place,placeId:where.placeId||null}:{})});
-      ok++;
-    }catch(e){console.error(e);toast(errMsg(e));}
+  UP.failed=UP.failed.filter(j=>!jobs.includes(j));upFailPill();
+  let ok=0;const failed=[];
+  for(let i=0;i<jobs.length;i++){
+    const job=jobs[i];
+    S.uploading='上传中 '+(i+1)+' / '+jobs.length+'…';renderAlbum(false);if(!quiet) toast(S.uploading);
+    try{await sendPhoto(job);ok++;forgetJob(job);}
+    catch(e){console.error(e);job.why=errMsg(e);job.dead=!!e&&(e.code==='unsupported_type'||e.code==='too_large');failed.push(job);} /* dead: the same file can never get through */
   }
   S.uploading='';renderAlbum(false);
-  if(ok){toast('已上传 '+ok+' 张照片');Snd.play('ok');FX.confetti(innerWidth/2,innerHeight*.45,70);}
+  UP.failed.push(...failed);UP.summary=failed.length?'成功 '+ok+' 张，失败 '+failed.length+' 张':'';
+  upFailPill();
+  if(failed.length){
+    toast(UP.summary);
+    if($$('dialog[open]').every(d=>d.id==='memDlg'||d.id==='upFailDlg'||d.classList.contains('mini'))&&$('#story').hidden&&$('#show').hidden) openUpFail();
+  }else if(ok){toast('已上传 '+ok+' 张照片');Snd.play('ok');FX.confetti(innerWidth/2,innerHeight*.45,70);}
 }
+function forgetJob(job){if(job.url) URL.revokeObjectURL(job.url);job.url=job.pic=null;}
+/* the ones that did not get through: a list to send again from, and a button that stays until it is dealt with */
+function upFailPill(){
+  let pill=$('.upfail-pill');const n=UP.failed.length;
+  if(!n){if(pill) pill.remove();return;}
+  if(!pill) document.body.append(pill=h('button',{class:'upfail-pill',type:'button',onclick:openUpFail}));
+  pill.textContent=n+' 张照片没传上 · 点这里处理';
+}
+function openUpFail(){
+  const n=UP.failed.length,again=UP.failed.filter(j=>!j.dead).length;if(!n) return;
+  $('#upf-h').textContent=UP.summary||'还有 '+n+' 张没传上';
+  $('#upf-list').replaceChildren(...UP.failed.map(j=>{
+    if(!j.url&&j.pic) j.url=URL.createObjectURL(j.pic.thumb);
+    return h('li',{},j.url?h('img',{src:j.url,alt:''}):h('i',{},'⚠'),h('span',{},h('b',{},j.file.name),h('small',{},j.why)));
+  }));
+  $('#upf-tip').textContent=again?'重试只传'+(again<n?'下面能传的那几张':'下面这几张')+'，传过的不会重复。刷新或关掉网页后这个清单就没了，要重新选。':'这几张再试也传不上，原因写在下面。';
+  $('#upf-retry').hidden=$('#upf-later').hidden=!again;const drop=$('#upf-drop');drop.textContent=again?'不传了':'知道了';drop.classList.toggle('only',!again);
+  if(!$('#upFailDlg').open) $('#upFailDlg').showModal();
+}
+$('#upf-later').onclick=()=>$('#upFailDlg').close();
+$('#upf-retry').onclick=()=>{
+  if(S.uploading){toast('上一批还在传，等一下');return;}
+  $('#upFailDlg').close();sendPhotos(UP.failed.filter(j=>!j.dead));
+};
+$('#upf-drop').onclick=async()=>{
+  const gone=UP.failed;UP.failed=[];UP.summary='';$('#upFailDlg').close();upFailPill();
+  for(const job of gone){
+    forgetJob(job);if(!job.tried) continue;
+    /* take its file away too, but only after checking that no record points at it */
+    try{if(!await S.db.doc('photos/'+job.photoId).change(()=>undefined)) await S.assets.delete(job.assetId);}
+    catch(e){console.warn('left in storage',e);}
+  }
+};
 
 /* drag photos from the computer onto the page: they join whatever is open (a memory or its album) */
 const DZ={hide:0,internal:false};
@@ -2821,8 +2870,8 @@ async function checkVersion(){
 checkVersion();setInterval(checkVersion,10*60e3);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden) checkVersion();});
 addEventListener('online',renderHeader);addEventListener('offline',renderHeader);
-/* closing or reloading the page in the middle of an upload asks first */
-addEventListener('beforeunload',e=>{if(S.uploading){e.preventDefault();e.returnValue='';}});
+/* closing or reloading the page in the middle of an upload, or with photos still waiting to be sent again, asks first */
+addEventListener('beforeunload',e=>{if(S.uploading||UP.failed.some(j=>!j.dead)){e.preventDefault();e.returnValue='';}});
 /* tapping the page you are on goes back to its top */
 $$('#nav a').forEach(a=>a.addEventListener('click',e=>{if(a.getAttribute('href')===location.hash){e.preventDefault();window.scrollTo({top:0,behavior:REDUCE?'auto':'smooth'});}}));
 applyTheme(false);
