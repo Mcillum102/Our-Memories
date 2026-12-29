@@ -797,15 +797,27 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 .ring-item .pol{width:190px;margin:0}
 
 /* ===== sign-in wall ===== */
-.authwall{position:fixed;inset:0;z-index:300;display:grid;place-items:center;padding:20px;background:var(--bg,#10241d);backdrop-filter:blur(8px)}
+/* it scrolls when the box does not fit (a phone on its side, the keyboard up); the shadow paints what the keyboard uncovers while closing */
+.authwall{position:fixed;inset:0;z-index:300;display:flex;overflow:auto;overscroll-behavior:contain;background:var(--bg,#10241d);box-shadow:0 0 0 100vmax var(--bg,#10241d);
+  padding:max(20px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
 .authwall[hidden]{display:none}
-.authbox{width:min(360px,100%);display:grid;gap:12px;padding:26px 22px;border-radius:22px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow),0 20px 60px rgba(0,0,0,.4)}
+.auth-head,.auth-body{display:grid;gap:12px}
+.authbox{margin:auto;width:min(360px,100%);display:grid;gap:12px;padding:26px 22px;border-radius:22px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow),0 20px 60px rgba(0,0,0,.4)}
 .authbox h2{margin:0;font-family:var(--serif);font-size:26px}
 .authbox label{display:grid;gap:5px;font-size:13px;color:var(--muted)}
 .authbox input{padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--glass);color:var(--ink);font:inherit;font-size:16px}
 .authbox .authmsg{margin:0;font-size:13px;color:var(--muted)}
 .authbox .authmsg.bad{color:var(--bad)}
 .authlogo{width:76px;height:76px;display:block}
+/* short screens: tighter, and on a phone held sideways the name sits beside the form so all of it fits */
+@media (max-height:520px){
+  .authwall{padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}
+  .authbox{gap:8px;padding:16px 18px}.auth-head,.auth-body{gap:8px}
+  .authlogo{width:48px;height:48px}.authbox h2{font-size:22px}
+}
+@media (max-height:520px) and (min-width:600px){
+  .authbox{width:min(640px,100%);grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);column-gap:24px;align-items:center}
+}
 
 /* ===== 听的歌：歌单和唱片机 ===== */
 .pl-card{display:flex;gap:26px;align-items:center}

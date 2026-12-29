@@ -41,19 +41,36 @@
     el.hidden = true;
     el.innerHTML =
       '<form class="authbox" autocomplete="on" novalidate>' +
+      '<div class="auth-head">' +
       '<img class="authlogo" src="icons/logo.svg?v=2" alt="" width="76" height="76">' +
       '<h2 id="auth-title">我们的回忆</h2>' +
+      '</div><div class="auth-body">' +
       '<p id="auth-msg" class="authmsg">登录后才能看到内容</p>' +
       '<label>邮箱<input id="auth-email" type="email" autocomplete="username" required></label>' +
       '<label>密码<input id="auth-pass" type="password" autocomplete="current-password" required></label>' +
       '<button class="btn primary" id="auth-go" type="submit">登录</button>' +
       '<button class="btn" id="auth-out" type="button" hidden>换个账号登录</button>' +
-      '</form>';
+      '</div></form>';
     document.addEventListener('DOMContentLoaded', () => document.body.append(el));
     if (document.body) document.body.append(el);
     return el;
   })();
   const $w = (id) => wall.querySelector('#' + id);
+
+  /* A phone's keyboard covers the page without making it any shorter. Keep the sign-in screen to the part that can
+     still be seen, so the box scrolls up to the button. */
+  const vv = window.visualViewport;
+  if (vv) {
+    const fit = () => {
+      const covered = !wall.hidden && vv.scale < 1.01 && vv.height < document.documentElement.clientHeight - 80;
+      wall.style.top = covered ? vv.offsetTop + 'px' : '';
+      wall.style.height = covered ? vv.height + 'px' : '';
+      const at = document.activeElement;
+      if (covered && at && wall.contains(at)) { $w('auth-go').scrollIntoView({ block: 'nearest' }); at.scrollIntoView({ block: 'nearest' }); }
+    };
+    vv.addEventListener('resize', fit);
+    vv.addEventListener('scroll', fit);
+  }
 
   function askLogin(note) {
     return new Promise((resolve) => {
