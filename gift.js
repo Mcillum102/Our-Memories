@@ -22,7 +22,8 @@ const LINKS={quiz:'去答题 →',story:'播放年度回顾 →',album:'去相�
 const LINK_NAMES={'':'刮开后不跳转',quiz:'去「问答」',story:'播放年度回顾',album:'去相册',corner:'去小角落'};
 const BOX='<svg viewBox="0 0 48 48"><rect x="8" y="21" width="32" height="21" rx="3" fill="#2f9e63"/><rect x="8" y="21" width="32" height="5" fill="#000" opacity=".12"/><rect x="6" y="15" width="36" height="8" rx="2.5" fill="#3cbf7f"/><rect x="21" y="15" width="6" height="27" fill="#f5c542"/><path d="M24 15c-2.6-6.4-11.2-8.6-11.2-3.2 0 3.2 6.2 3.2 11.2 3.2zM24 15c2.6-6.4 11.2-8.6 11.2-3.2 0 3.2-6.2 3.2-11.2 3.2z" fill="#f5c542" stroke="#d39c12" stroke-width="1.2" stroke-linejoin="round"/><circle cx="24" cy="15" r="2.6" fill="#e2a91f"/></svg>';
 
-const G={loaded:false,exists:false,raw:{},sig:'',tick:0,wasOpen:null,dlg:null,ed:null,saving:Promise.resolve(),cd:null,pdone:{},signTried:new Set(),deep:false};
+const G={loaded:false,exists:false,raw:{},sig:'',tick:0,wasOpen:null,dlg:null,ed:null,saving:Promise.resolve(),cd:null,pdone:{},signTried:new Set(),deep:false,
+  seq:0,unsaved:new Map()}; /* seq: how many times the row has arrived; unsaved: cells scratched here and not stored yet */
 let B=null; /* the ticket while it is open */
 
 /* ---------- the data ---------- */
@@ -41,11 +42,23 @@ function whenText(d){const t=new Date(unlockAt(d));return (t.getMonth()+1)+' 月
 function leftText(ms){const s=Math.max(0,Math.ceil(ms/1000)),dd=Math.floor(s/86400);return (dd?dd+' 天 ':'')+two(Math.floor(s%86400/3600))+':'+two(Math.floor(s%3600/60))+':'+two(s%60);}
 const vib=p=>{try{if(navigator.vibrate) navigator.vibrate(p);}catch(e){}};
 
+/* Every write to the gift row is worked out from what is stored at that moment, never from this phone's copy of it,
+   so what the other phone just did stays. One after another here, so quick taps don't race each other. */
+function write(edit,okMsg){
+  return (G.saving=G.saving.then(async()=>{
+    const seq=G.seq;let data=null;
+    const ok=await run(async()=>{data=await S.db.doc('settings/gift').change(old=>{const d={...DEF,...old};return edit({...d,cells:cellsOf(d)});});},okMsg);
+    if(ok&&data&&G.seq===seq) try{sync(data);}catch(e){console.error(e);} /* unless a newer copy has come in meanwhile */
+    return {ok,data};
+  }));
+}
 /* the saved row changed (here or on the other phone) */
 function sync(data){
-  G.loaded=true;G.exists=!!data;G.raw=data?{...data}:{};
+  G.seq++;G.loaded=true;G.exists=!!data;G.raw=data?{...data}:{};
   const d=doc();
-  if(B&&!B.preview&&G.dlg.open) remote(boardOf(d));
+  if(B&&!B.preview&&G.dlg.open){
+    if(data&&(d.round||0)!==B.round){open(false);toast('刮刮乐刚被重新盖上了');}else remote(boardOf(d)); /* no data: a failed load, not a new card */
+  }
   if(G.ed&&G.ed.open) edState();
   /* used on the other phone while this one shows the same coupon */
   if(CP&&!CP.pv&&!CP.busy&&G.cd&&G.cd.dlg.open&&JSON.stringify(doneOf(CP.k,false))!==CP.sig) paint(false).then(()=>{status();paintActs();});
@@ -132,7 +145,7 @@ const q=s=>G.dlg.querySelector(s),qa=s=>[...G.dlg.querySelectorAll(s)];
 function open(preview,cells){
   build();if(preview) G.pdone={};
   const d=doc(),y=new Date(unlockAt(d)).getFullYear()||new Date().getFullYear(),t=new Date(unlockAt(d));
-  B={preview:!!preview,cells:cells||cellsOf(d),board:preview?Array(N).fill(null):boardOf(d),temp:Array(N).fill(null),choice:preview?{}:{...(d.choice||{})},
+  B={preview:!!preview,round:d.round||0,cells:cells||cellsOf(d),board:preview?Array(N).fill(null):boardOf(d),temp:Array(N).fill(null),choice:preview?{}:{...(d.choice||{})},
     locked:!preview&&!opened(d),rects:[],w:0,h:0,ptr:new Map(),brush:26,buzz:0};
   G.dlg.classList.toggle('preview',B.preview);q('.gift-pre').hidden=!B.preview;
   q('.gt-kick').textContent=y+' · 圣诞限定';
@@ -279,7 +292,7 @@ function reveal(i){
   showPrize(i,true);
   if(c.big) celebrate(i);else{Snd.play('pop');vib(18);sparkle(i);}
   if(all) setTimeout(()=>allDone(true),c.big?1100:450);
-  save();
+  save(i);
 }
 function wipe(i,now){
   const r=B.rects[i],c=B.ctx;if(!r||!c) return;
@@ -605,10 +618,20 @@ function pickFrame(f){
     G.cd.dlg.append(box);
   });
 }
-function setDone(k,rec){
-  const d=doc(),done={...(d.done||{})};if(rec) done[k]=rec;else delete done[k];
-  G.raw={...d,cells:cellsOf(d),done};G.exists=true;const data={...G.raw};
-  return (G.saving=G.saving.then(()=>run(()=>S.db.doc('settings/gift').set(data),'')));
+/* seen: the record this screen was showing. If the other phone has put a different one on since, nothing is written
+   (other: true), so its photo is never deleted unseen. Resolves to {ok, was, other}; was: the stored record replaced. */
+function setDone(k,rec,seen){
+  const put=d=>{const done={...(d.done||{})};if(rec) done[k]=rec;else delete done[k];return {...d,done};};
+  let was=null,other=false;
+  G.raw=put({...doc(),cells:cellsOf(doc())});G.exists=true;
+  return write(d=>{
+    was=(d.done||{})[k]||null;other=!!was&&(!seen||was.img!==seen.img||was.video!==seen.video);
+    return other?undefined:put(d);
+  },'').then(r=>({ok:r.ok,was,other}));
+}
+async function otherDone(me,msg){ /* shows what is there now, then says what did not happen */
+  if(CP===me){await paint(false);status();paintActs();}
+  toast(msg,6000);
 }
 async function attach(f){
   const me=CP;if(!me||me.busy) return;
@@ -630,9 +653,11 @@ async function attach(f){
       if(S.assets.addThumb) await S.assets.addThumb(up.id,p.thumb).catch(()=>{});
       let vid=null;
       if(isVid){const vb=f.type?f:new Blob([f],{type:/\.webm$/i.test(nm)?'video/webm':/\.(mp4|m4v)$/i.test(nm)?'video/mp4':'video/quicktime'});vid=(await S.assets.upload(vb)).id;}
-      const ok=await setDone(me.k,{img:up.id,...(vid?{video:vid}:{}),at:was&&was.at||today(),w:p.w,h:p.h});
-      if(!ok){S.assets.delete(up.id).catch(()=>{});if(vid) S.assets.delete(vid).catch(()=>{});throw new Error('');}
-      if(was){if(was.img) S.assets.delete(was.img).catch(()=>{});if(was.video) S.assets.delete(was.video).catch(()=>{});}
+      const {ok,was:gone,other}=await setDone(me.k,{img:up.id,...(vid?{video:vid}:{}),at:was&&was.at||today(),w:p.w,h:p.h},was);
+      if(!ok||other){S.assets.delete(up.id).catch(()=>{});if(vid) S.assets.delete(vid).catch(()=>{});}
+      if(!ok) throw new Error('');
+      if(other){busy(false);await otherDone(me,'另一台手机刚给这张券贴过了，先看一眼。还想换成你这张，就再贴一次');return;}
+      if(gone){if(gone.img) S.assets.delete(gone.img).catch(()=>{});if(gone.video) S.assets.delete(gone.video).catch(()=>{});}
       await signFor([up.id,'t-'+up.id,vid]);
     }
   }catch(e){busy(false);const m=e&&e.message||'';if(m) toast(m);else if(!e||!e.message) toast('没贴上，再试一次');console.error(e);return;}
@@ -669,8 +694,9 @@ async function unredeem(){
   const me=CP,was=me&&doneOf(me.k,me.pv);if(!was) return;
   if(me.pv){const p={...(G.pdone||{})};delete p[me.k];G.pdone=p;}
   else{
-    busy(true,'正在撤销…');const ok=await setDone(me.k,null);busy(false);if(!ok) return;
-    if(was.img) S.assets.delete(was.img).catch(()=>{});if(was.video) S.assets.delete(was.video).catch(()=>{});
+    busy(true,'正在撤销…');const {ok,was:gone,other}=await setDone(me.k,null,was);busy(false);if(!ok) return;
+    if(other){await otherDone(me,'另一台手机刚换过这张券上的照片，没有撤销。看一眼，还要撤销就再点一次');return;}
+    if(gone){if(gone.img) S.assets.delete(gone.img).catch(()=>{});if(gone.video) S.assets.delete(gone.video).catch(()=>{});}
   }
   if(CP!==me) return;await paint(false);status();paintActs();toast('撤销了，这张又是待核销');
 }
@@ -700,8 +726,9 @@ function wallet(){
 function choose(k,n,i){
   B.choice={...(B.choice||{}),[k]:n};showPrize(i,false);
   if(B.preview) return;
-  G.raw={...doc(),cells:cellsOf(doc()),choice:B.choice};G.exists=true;const data={...G.raw};
-  G.saving=G.saving.then(()=>run(()=>S.db.doc('settings/gift').set(data),'记下了：'+String.fromCharCode(65+n)));
+  const put=d=>({...d,choice:{...(d.choice||{}),[k]:n}});
+  G.raw=put({...doc(),cells:cellsOf(doc())});G.exists=true;
+  write(put,'记下了：'+String.fromCharCode(65+n));
 }
 function follow(link){
   const y=new Date(unlockAt(doc())).getFullYear()||new Date().getFullYear();
@@ -713,11 +740,32 @@ function remote(board){ /* opened on the other phone meanwhile */
   board.forEach((k,i)=>{if(k!=null&&B.board[i]==null&&!B.board.includes(k)){B.board[i]=k;B.temp[i]=null;wipe(i,true);any=true;}});
   if(any){paintCells();paintCount();}
 }
-function save(){
+function save(i){ /* cell i has just been scratched open: only that is written, onto the card as it is stored */
   if(!B||B.preview) return;
+  G.unsaved.set(i,{k:B.board[i],round:B.round});
   G.raw={...doc(),cells:cellsOf(doc()),board:B.board.slice()};G.exists=true; /* kept here at once: 去答题 right after the scratch must find the quiz open */
-  const data={...G.raw};
-  G.saving=G.saving.then(()=>run(()=>S.db.doc('settings/gift').set(data),''));
+  let sent=[];
+  write(d=>{
+    sent=[...G.unsaved].filter(([,v])=>v.round===(d.round||0));
+    if(!sent.length) return undefined; /* covered again since it was scratched */
+    const board=boardOf(d);
+    for(const [j,v] of sent) if(board[j]==null&&!board.includes(v.k)) board[j]=v.k; /* a place, or a prize, already taken stays as it was */
+    return {...d,board};
+  },'').then(r=>{
+    if(!r.ok) return; /* stays in G.unsaved: the next cell scratched takes it along */
+    sent.forEach(([j,v])=>{if(G.unsaved.get(j)===v) G.unsaved.delete(j);});
+    settle(r.data,sent);
+  });
+}
+/* when the other phone got there first, this card is redrawn as it is stored */
+function settle(data,sent){
+  if(!B||B.preview||!G.dlg.open) return;
+  const d={...DEF,...data},board=boardOf(d);
+  if((d.round||0)!==B.round) return; /* sync() draws the new card */
+  if(sent.every(([j,v])=>board[j]===v.k)){remote(board);return;}
+  B.board=board;B.temp.fill(null);q('.gift-prize').replaceChildren();q('.ticket').classList.toggle('all',board.every(x=>x!=null));
+  layout(true);paintCount();
+  toast('另一台手机刚刮过这张卡，按先刮开的算');
 }
 /* the quiz is one of the prizes: shut until the cell leading to it is scratched open (so never before the card opens);
    40 days on it opens anyway, the card has left the home page by then */
@@ -832,12 +880,14 @@ function buildEd(){
   G.ed.addEventListener('click',e=>{if(e.target===G.ed) G.ed.close();});
   cancel.onclick=()=>G.ed.close();
   tryBtn.onclick=()=>{const cells=readCells();if(cells) open(true,cells);};
-  twoStep(reset,()=>run(()=>S.db.doc('settings/gift').set({...doc(),cells:cellsOf(doc()),board:null}),'已经重新盖上了，可以从头刮'));
+  twoStep(reset,()=>write(d=>({...d,board:null,round:(d.round||0)+1}),'已经重新盖上了，可以从头刮')); /* round: an open card knows it was covered again */
   saveBtn.onclick=async()=>{
     const d=G.ed.querySelector('#ge-date').value,t=G.ed.querySelector('#ge-time').value||'00:00';
     if(!d){need(G.ed.querySelector('#ge-date'),'先选哪天开刮');return;}
     const cells=readCells();if(!cells) return;
-    if(await run(()=>S.db.doc('settings/gift').set({...doc(),unlock:d+'T'+t,before:G.ed.querySelector('#ge-before').value,cells,board:boardOf(doc())}),'刮刮乐已保存')) G.ed.close();
+    const set={unlock:d+'T'+t,before:G.ed.querySelector('#ge-before').value},typed=cells.map(({icon,title,note,big,link})=>({icon,title,note,big,link}));
+    /* only what this page shows: what was scratched, chosen or redeemed is left as stored */
+    if((await write(old=>({...old,...set,cells:old.cells.map((c,i)=>({...c,...typed[i]}))}),'刮刮乐已保存')).ok) G.ed.close();
   };
 }
 function readCells(){
