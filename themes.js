@@ -11,28 +11,28 @@ function startOfDay(d){return new Date(d.getFullYear(),d.getMonth(),d.getDate())
 function diffDays(a,b){return Math.round((startOfDay(b)-startOfDay(a))/864e5);}
 
 const THEMES={
-  day:{name:'日常',fest:null,fx:'dust',swatch:['#faf6f0','#c8553d'],
+  day:{name:'日常',fest:null,fx:'dust',swatch:['#faf6f0','#c8553d'],hello:'欢迎回来，今天想记点什么？',mark:['#1f5443','#14392d'],
     sub:'一起去过的地方、吃过的东西、听过的歌、看过的剧，都慢慢收在这里。',colors:['#c8553d','#c9993a','#4a6a8a','#5b7f6a'],glyph:'star'},
-  christmas:{name:'圣诞',fest:'圣诞节',fx:'snow',swatch:['#14382c','#d8383a'],greet:'圣诞快乐',soon:'圣诞快到了',
+  christmas:{name:'圣诞',fest:'圣诞节',fx:'snow',swatch:['#14382c','#d8383a'],hello:'圣诞快乐。',greet:'圣诞快乐',soon:'圣诞快到了',
     sub:'把这一年的光，一盏一盏挂在树上。',colors:['#ff6b6b','#ffd166','#7bd389','#ffffff'],glyph:'snow'},
-  newyear:{name:'新年',fest:'新年',fx:'fireworks',swatch:['#0e1330','#f2b84b'],greet:'新年快乐',soon:'快跨年了',
+  newyear:{name:'新年',fest:'新年',fx:'fireworks',swatch:['#0e1330','#f2b84b'],mark:['#2a3270','#1c2252'],greet:'新年快乐',soon:'快跨年了',
     sub:'今年还有故事可写。',eve:'今年的最后一页，留给今天。',onDay:'倒数结束了，新的一页从这里开始写。',after:'新年的第一周，慢慢写。',
     colors:['#ffd166','#ff6b81','#7fd4ff','#ffffff','#b48cff'],glyph:'star'},
-  lunar:{name:'春节',fest:'春节',fx:'lanterns',swatch:['#5a0f12','#ffcf5c'],greet:'新春快乐',soon:'快过年了',
+  lunar:{name:'春节',fest:'春节',fx:'lanterns',swatch:['#5a0f12','#ffcf5c'],hello:'新春好。',mark:['#4a0a0d','#330608'],greet:'新春快乐',soon:'快过年了',
     sub:'灯笼挂起来，故事接着往下写。',colors:['#ffcf5c','#ff5a4d','#ffe9a8','#ffffff'],glyph:'star'},
-  midautumn:{name:'中秋',fest:'中秋节',fx:'moon',swatch:['#0f1f35','#f1c46a'],greet:'中秋快乐',soon:'中秋快到了',
+  midautumn:{name:'中秋',fest:'中秋节',fx:'moon',swatch:['#0f1f35','#f1c46a'],hello:'今晚一起看月亮。',mark:['#2d4a76','#1c3152'],greet:'中秋快乐',soon:'中秋快到了',
     sub:'月亮很圆，正好把想念收进来。',colors:['#f1c46a','#ffe7a3','#ffffff','#ffb36b'],glyph:'star'},
-  valentine:{name:'情人节',fest:'情人节',fx:'hearts',swatch:['#ffe3ea','#e0457b'],greet:'情人节快乐',soon:'情人节快到了',
+  valentine:{name:'情人节',fest:'情人节',fx:'hearts',swatch:['#ffe3ea','#e0457b'],hello:'情人节快乐。',mark:['#8a2a4f','#5f1a36'],greet:'情人节快乐',soon:'情人节快到了',
     sub:'把喜欢的瞬间，一张一张收好。',colors:['#e0457b','#ff7aa2','#ffb3c8','#ffd166'],glyph:'heart'},
-  spring:{name:'春日',fest:null,fx:'petals',swatch:['#f3fbef','#f08aa6'],greet:'春天来了',
+  spring:{name:'春日',fest:null,fx:'petals',swatch:['#f3fbef','#f08aa6'],hello:'春天到了。',mark:['#4c8a55','#2f6640'],greet:'春天来了',
     sub:'花开的时候，顺手把今天拍下来。',colors:['#ffb7c5','#f08aa6','#ffe4ea','#c9e8a8'],glyph:'star'},
-  summer:{name:'夏日',fest:null,fx:'bokeh',swatch:['#e6f6ff','#ff7a59'],greet:'夏天正好',
+  summer:{name:'夏日',fest:null,fx:'bokeh',swatch:['#e6f6ff','#ff7a59'],hello:'夏日正好。',mark:['#1f7396','#14536e'],greet:'夏天正好',
     sub:'夏天很长，够装下很多冰淇淋和海风。',colors:['#ff7a59','#ffd166','#4cc9f0','#ffffff'],glyph:'star'},
-  autumn:{name:'秋日',fest:null,fx:'leaves',swatch:['#2a1a12','#e8892f'],greet:'秋天到了',
+  autumn:{name:'秋日',fest:null,fx:'leaves',swatch:['#2a1a12','#e8892f'],hello:'秋天慢慢来了。',mark:['#7a4322','#512a13'],greet:'秋天到了',
     sub:'落叶一片片，故事一页页。',colors:['#e8892f','#d2552b','#f2c14e','#8a4b1f'],glyph:'star'},
-  winter:{name:'冬日',fest:null,fx:'frost',swatch:['#0f1b2d','#8fd0ff'],greet:'冬天来了',
+  winter:{name:'冬日',fest:null,fx:'frost',swatch:['#0f1b2d','#8fd0ff'],hello:'进来暖一暖。',mark:['#2b5480','#1a365a'],greet:'冬天来了',
     sub:'冷的天，适合窝在一起翻照片。',colors:['#8fd0ff','#ffffff','#cfe9ff','#b9a8ff'],glyph:'snow'},
-  halloween:{name:'万圣节',fest:'万圣节',fx:'bats',swatch:['#1e1230','#ff8a1f'],greet:'不给糖就捣蛋',
+  halloween:{name:'万圣节',fest:'万圣节',fx:'bats',swatch:['#1e1230','#ff8a1f'],hello:'今晚来抽一条回忆？',mark:['#48286b','#2b1742'],greet:'不给糖就捣蛋',
     sub:'今晚的回忆，带一点小惊喜。',colors:['#ff8a1f','#ffd166','#b48cff','#ffffff'],glyph:'star'}
 };
 const ORDER=['day','spring','summer','autumn','winter','christmas','newyear','lunar','midautumn','valentine','halloween'];
@@ -107,6 +107,14 @@ function greeting(key,now){
   if(key==='day') return dayGreeting(now);
   if(arrived(key,now)) return THEMES[key].greet;
   return nextFestival(key,now).days<=31?THEMES[key].soon:dayGreeting(now);
+}
+/* The line on the sign-in screen. Nothing can be looked up before signing in, so it never promises a letter or a
+   present. A festival's own line waits for its day, like the greeting on the home page; New Year's follows the date. */
+function hello(key,now){
+  const th=THEMES[key]||THEMES.day,plain=THEMES.day.hello;
+  if(key==='newyear'){const d=nextFestival(key,now).days;return d>31?plain:d<0?th.after:d===0?th.greet+'，新的一页从这里开始写。':d===1?th.eve:th.sub;}
+  if(!arrived(key,now)) return nextFestival(key,now).days<=31?th.soon+'。':plain;
+  return th.hello||plain;
 }
 /* the line under the title; only New Year's changes with the day */
 function themeSub(key,now){
@@ -317,5 +325,5 @@ SCENES.winter=`<svg viewBox="0 0 400 380" class="scene-svg" role="img" aria-labe
 <g><path class="flt" d="M70 300 l10 -30 l10 30z" fill="#1f5a45"/><path class="flt" style="animation-delay:-2s" d="M318 306 l10 -34 l10 34z" fill="#1f5a45"/></g>
 </svg>`;
 
-window.Themes={THEMES,ORDER,SCENES,autoTheme,nextFestival,countdownText,arrived,greeting,themeSub,diffDays,parse};
+window.Themes={THEMES,ORDER,SCENES,autoTheme,nextFestival,countdownText,arrived,greeting,hello,themeSub,diffDays,parse};
 })();

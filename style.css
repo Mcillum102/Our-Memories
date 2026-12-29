@@ -817,6 +817,9 @@ html.auth-open{scrollbar-gutter:auto} /* no empty strip beside the sign-in scree
 .authbox .authmsg{margin:0;font-size:13px;color:var(--muted)}
 .authbox .authmsg.bad{color:var(--bad)}
 .authlogo{width:76px;height:76px;display:block}
+.authwall{background-image:var(--sky)} /* the theme's light, as on the pages behind */
+.authhello{margin:0;font-size:14px;color:var(--ink)}
+.authbox .authmsg:empty{position:absolute} /* takes no room, and is already there when a message arrives */
 /* short screens: tighter, and on a phone held sideways the name sits beside the form so all of it fits */
 @media (max-height:520px){
   .authwall{padding-top:max(10px,env(safe-area-inset-top));padding-bottom:max(10px,env(safe-area-inset-bottom))}

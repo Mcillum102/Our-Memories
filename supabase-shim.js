@@ -35,6 +35,13 @@
   /* ---------- sign-in wall ---------- */
   /* signing out is for this device only: we share one account, and the other phone should stay signed in */
   const HERE = { scope: 'local' };
+  /* the logo, drawn here so its circle can take the theme's colour */
+  const LOGO = '<svg class="authlogo" viewBox="0 0 512 512" width="76" height="76" aria-hidden="true" focusable="false">' +
+    '<defs><linearGradient id="authg" x1="0" y1="0" x2="1" y2="1"><stop style="stop-color:var(--mark1,#1f5443)"/><stop offset="1" style="stop-color:var(--mark2,#14392d)"/></linearGradient>' +
+    '<clipPath id="authl"><circle cx="193" cy="256" r="118"/></clipPath></defs>' +
+    '<circle cx="256" cy="256" r="250" fill="url(#authg)" style="stroke:var(--gold,#ffc94d);stroke-opacity:.5;stroke-width:12"/>' +
+    '<circle cx="193" cy="256" r="118" fill="#f0594b"/><circle cx="319" cy="256" r="118" fill="#ffc94d"/><circle cx="319" cy="256" r="118" fill="#fff6e6" clip-path="url(#authl)"/>' +
+    '<path d="M256 198l10.6 47.4L314 256l-47.4 10.6L256 314l-10.6-47.4L198 256l47.4-10.6z" fill="#f0594b"/></svg>';
   const wall = (() => {
     const el = document.createElement('div');
     el.className = 'authwall';
@@ -45,14 +52,15 @@
     el.innerHTML =
       '<form class="authbox" autocomplete="on" novalidate>' +
       '<div class="auth-head">' +
-      '<img class="authlogo" src="icons/logo.svg?v=2" alt="" width="76" height="76">' +
+      LOGO +
       '<h2 id="auth-title">我们的回忆</h2>' +
+      '<p class="authhello" id="auth-hello"></p>' +
       '</div><div class="auth-body">' +
-      '<p id="auth-msg" class="authmsg">登录后才能看到内容</p>' +
+      '<p id="auth-msg" class="authmsg" role="status"></p>' +
       '<label class="field">邮箱<input id="auth-email" type="email" autocomplete="username" required></label>' +
       '<div class="field"><label for="auth-pass">密码</label><span class="pw"><input id="auth-pass" type="password" autocomplete="current-password" required>' +
       '<button class="pw-eye" id="auth-eye" type="button" aria-controls="auth-pass" aria-label="显示密码">显示</button></span></div>' +
-      '<button class="btn primary" id="auth-go" type="submit">登录</button>' +
+      '<button class="btn primary" id="auth-go" type="submit">登录回家</button>' +
       '<button class="btn" id="auth-out" type="button" hidden>换个账号登录</button>' +
       '</div></form>';
     /* once only: moving it later would throw the cursor (and a phone's keyboard) out of its boxes */
@@ -79,7 +87,21 @@
   const hold = (el) => { if (el !== wall && el.nodeType === 1 && el.tagName !== 'SCRIPT' && !el.inert) { el.inert = true; held.add(el); } };
   const later = new MutationObserver((list) => list.forEach((m) => m.addedNodes.forEach(hold)));
   let came = null;
+  /* The greeting and the logo's circle follow the theme and the date. The message line (errors, an expired sign-in)
+     is a different line, so nothing here can write over it. */
+  function greet() {
+    const T = window.Themes;
+    if (!T) return;
+    const key = document.documentElement.dataset.theme, th = T.THEMES[key] || T.THEMES.day;
+    const mark = th.mark || T.THEMES.day.mark;
+    $w('auth-hello').textContent = T.hello(key, new Date());
+    wall.style.setProperty('--mark1', mark[0]);
+    wall.style.setProperty('--mark2', mark[1]);
+  }
+  new MutationObserver(greet).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !wall.hidden) greet(); });
   function show() {
+    greet();
     if (!wall.hidden) return;
     came = document.activeElement;
     wall.hidden = false;
@@ -121,10 +143,11 @@
       $w('auth-out').hidden = true;
       $w('auth-go').hidden = false;
       $w('auth-go').disabled = false;
-      $w('auth-go').textContent = '登录';
+      $w('auth-go').textContent = '登录回家';
+      $w('auth-hello').hidden = false;
       $w('auth-email').closest('.field').hidden = false;
       $w('auth-pass').closest('.field').hidden = false;
-      $w('auth-msg').textContent = note || '登录后才能看到内容';
+      $w('auth-msg').textContent = note || '';
       $w('auth-msg').classList.toggle('bad', !!note);
       setTimeout(() => $w('auth-email').focus(), 50);
       form.onsubmit = async (ev) => {
@@ -141,13 +164,13 @@
         const btn = $w('auth-go');
         peek(false);
         btn.disabled = true;
-        btn.textContent = '登录中…';
+        btn.textContent = '正在登录…';
         const { error } = await sb.auth.signInWithPassword({
           email: $w('auth-email').value.trim(),
           password: $w('auth-pass').value,
         });
         btn.disabled = false;
-        btn.textContent = '登录';
+        btn.textContent = '登录回家';
         if (error) {
           $w('auth-msg').textContent = error.name === 'AuthRetryableFetchError' ? '连不上服务器，检查一下网络再试' : /invalid/i.test(error.message) ? '邮箱或密码不对' : '登录失败：' + error.message;
           $w('auth-msg').classList.add('bad');
@@ -195,6 +218,7 @@
       $w('auth-email').closest('.field').hidden = true;
       $w('auth-pass').closest('.field').hidden = true;
       $w('auth-go').hidden = true;
+      $w('auth-hello').hidden = true; /* no "welcome back" for an account that is not one of ours */
       $w('auth-msg').textContent = (email || '这个账号') + ' 不在成员名单里，没有权限。';
       $w('auth-msg').classList.add('bad');
       const out = $w('auth-out');
