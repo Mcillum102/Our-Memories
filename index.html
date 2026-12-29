@@ -324,6 +324,7 @@
   <div id="ul-geo-state"></div>
   <div id="ul-place-tip" class="muted ul-date-tip"></div>
   <div id="ul-note" class="muted" style="font-size:13px"></div>
+  <div class="muted ul-date-tip">照片压缩后保存（约 600 KB 一张）。备份包含网站保存的照片版本，原图请继续留在手机里。</div>
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="ul-cancel" type="button">取消</button><button class="btn primary" id="ul-save" type="button">上传</button></div>
 </div></dialog>
 
@@ -353,7 +354,7 @@
     <label><input id="site-cat-2" maxlength="12" placeholder="听的歌"></label><label><input id="site-cat-3" maxlength="12" placeholder="看的剧"></label>
     <label><input id="site-cat-4" maxlength="12" placeholder="纪念日"></label></div>
   <p class="muted" id="site-used" style="margin:0;font-size:12px"></p>
-  <div class="site-backup"><button class="btn small" id="site-backup" type="button">一键备份（打包下载）</button><span class="muted" id="site-backup-st">数据和所有照片、视频打成一个 zip，在电脑上做最稳</span></div>
+  <div class="site-backup"><button class="btn small" id="site-backup" type="button">一键备份（打包下载）</button><span class="muted" id="site-backup-st" role="status">数据和所有照片、视频打成一个 zip，在电脑上做最稳</span><button class="btn small" id="site-backup-again" type="button" hidden>重试没读到的</button><button class="btn small" id="site-backup-anyway" type="button" hidden>仍然下载（不完整）</button><span class="muted site-backup-note">备份包含网站保存的照片版本（压缩过的），不是手机相册里的原图。</span></div>
   <p class="muted" style="margin:0;font-size:12px"><span id="site-who"></span> <button class="edit-link" id="site-logout" type="button">退出登录</button></p>
   <div class="dlg-actions"><span class="grow"></span><button class="btn" id="site-cancel">取消</button><button class="btn primary" id="site-save">保存</button></div>
 </div></dialog>

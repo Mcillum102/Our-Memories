@@ -497,6 +497,8 @@ dialog::backdrop{background:rgba(10,8,14,.6);backdrop-filter:blur(3px)}
 .edge-back.go{background:var(--accent)}
 .site-backup{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .site-backup .muted{font-size:12px}
+.site-backup .bad{font-size:13px;font-weight:600;color:var(--bad)}
+.site-backup-note{flex-basis:100%}
 .qplays{margin:34px 0 10px}
 .qplay{border:1px solid var(--line);border-radius:14px;background:var(--surface);margin-bottom:10px;overflow:hidden}
 .qplay summary{display:flex;align-items:center;gap:12px;padding:13px 16px;cursor:pointer;list-style:none;flex-wrap:wrap}

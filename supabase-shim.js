@@ -322,6 +322,14 @@
   }
 
   const db = {
+    /* everything as it stands in the database now, for the backup: if one table cannot be read, the whole call fails */
+    async all() {
+      const names = [...DOC_TABLES, 'settings'];
+      const got = await Promise.all(names.map(fetchAll));
+      return Object.fromEntries(names.map((t, i) => [t, t === 'settings'
+        ? Object.fromEntries(got[i].map((r) => [r.key, r.data || {}]))
+        : got[i].map((r) => ({ id: r.id, ...(r.data || {}) }))]));
+    },
     collection(name) {
       if (!DOC_TABLES.has(name)) throw new Error('unknown collection ' + name);
       return {

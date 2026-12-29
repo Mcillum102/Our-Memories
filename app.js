@@ -2614,60 +2614,88 @@ function openSite(){
 }
 $('#site-cancel').onclick=()=>$('#siteDlg').close();
 /* 一键备份: one zip with the data as JSON and every stored file as it is (photos, also those in 最近删除, posters, the coupons' photos and videos).
+   The records are read fresh from the database, so a list that had not arrived on this screen cannot go missing quietly.
+   If a file cannot be read, nothing downloads by itself: it says so, and offers to read those again or to take it as it is.
    The Google key stays out. The zip code (vendor/fflate.js, MIT) is fetched only when a backup is made. */
 let ZIPL=null;
 const loadZip=()=>ZIPL||(ZIPL=window.fflate?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='vendor/fflate.js';s.onload=ok;s.onerror=()=>{ZIPL=null;no(new Error('打包工具没加载上，检查一下网络'));};document.head.append(s);}));
 const EXT={'image/webp':'webp','image/jpeg':'jpg','image/png':'png','image/gif':'gif','image/heic':'heic','video/mp4':'mp4','video/quicktime':'mov','video/webm':'webm'};
 const safeName=s=>String(s||'').replace(/[\\/:*?"<>|\s]+/g,'').slice(0,24);
-async function backup(){
-  const btn=$('#site-backup'),st=$('#site-backup-st');
-  if(btn.disabled) return;if(!S.db){toast('云端还没连上，等一下再备份');return;}
-  btn.disabled=true;st.textContent='准备中…';
+const BKGOT=new Map(); /* files already read, by id: kept while a backup is short of some */
+async function backup(mode){ /* '': a new one; 'again': read what was missing; 'anyway': download with what there is */
+  const st=$('#site-backup-st'),btns=[$('#site-backup'),$('#site-backup-again'),$('#site-backup-anyway')];
+  if(btns[0].disabled) return;if(!S.db){toast('云端还没连上，等一下再备份');return;}
+  if(!mode) BKGOT.clear();
+  btns.forEach(b=>{b.disabled=true;});st.className='muted';st.textContent='正在读记录…';
+  let short=!!mode; /* whether the two extra buttons should show afterwards */
   try{
     await loadZip();
     const F=window.fflate,day=new Date(),stamp=day.getFullYear()+'-'+String(day.getMonth()+1).padStart(2,'0')+'-'+String(day.getDate()).padStart(2,'0');
-    const site={...S.settings};delete site.gmapsKey;
-    const giftRow=gift().raw(),done=giftRow.done||{},cells=Array.isArray(giftRow.cells)?giftRow.cells:[];
-    const data={exportedAt:new Date().toISOString(),site,photos:[...S.photos,...S.trash],items:S.items,quiz:S.quiz,notes:[...S.notes,...S.thoughts],wishes:S.wishes,gift:giftRow,quizlog:S.quizlog};
+    let rows;try{rows=await S.db.all();}catch(e){console.error(e);throw new Error('记录没读全，所以没有打包。检查一下网络再试');}
+    const site={...rows.settings.site};delete site.gmapsKey;delete site.tmdbKey;
+    const giftRow=rows.settings.gift||{},done=giftRow.done||{},cells=Array.isArray(giftRow.cells)?giftRow.cells:[];
+    const quizlog=(rows.settings.quizlog||{}).plays||[];
     /* every file: where it goes in the zip, and its id in storage */
     const files=[];
-    [...S.photos,...S.trash].forEach(p=>{if(p.assetId) files.push({id:p.assetId,dir:p.trashedAt?'照片/最近删除':'照片',name:(p.date||'没有日期')+'_'+p.assetId});});
-    S.items.forEach(it=>{if(it.posterId) files.push({id:it.posterId,dir:'海报',name:safeName(it.title)+'_'+it.posterId});});
+    rows.photos.forEach(p=>{if(p.assetId) files.push({id:p.assetId,dir:p.trashedAt?'照片/最近删除':'照片',name:(p.date||'没有日期')+'_'+p.assetId});});
+    rows.items.forEach(it=>{if(it.posterId) files.push({id:it.posterId,dir:'海报',name:safeName(it.title)+'_'+it.posterId});});
     Object.entries(done).forEach(([k,d])=>{if(!d) return;const t=safeName(cells[k]&&cells[k].title)||('第'+(+k+1)+'格');
       if(d.img) files.push({id:d.img,dir:'圣诞券',name:t+'_照片'});if(d.video) files.push({id:d.video,dir:'圣诞券',name:t+'_视频'});});
-    const unsigned=files.map(f=>f.id).filter(id=>!blobUrl(id));
+    const todo=files.filter(f=>!BKGOT.has(f.id)),why=new Map();
+    const unsigned=todo.map(f=>f.id).filter(id=>!blobUrl(id));
     if(unsigned.length&&window.claude&&window.claude.sign) await window.claude.sign(unsigned);
-    const chunks=[];let zipErr=null,finish;const ended=new Promise(r=>{finish=r;});
-    const zip=new F.Zip((err,chunk,final)=>{if(err){zipErr=err;finish();return;}chunks.push(chunk);if(final) finish();});
-    const put=(path,u8,squeeze)=>{const f=squeeze?new F.ZipDeflate(path,{level:6}):new F.ZipPassThrough(path);zip.add(f);f.push(u8,true);};
-    let got=0,bytes=0;const missing=[],used=new Set();
+    let seen=files.length-todo.length,bytes=files.reduce((n,f)=>n+(BKGOT.has(f.id)?BKGOT.get(f.id).u8.length:0),0);
     const one=async f=>{
       try{
         const url=blobUrl(f.id);if(!url) throw new Error('没有链接');
         const r=await fetch(url);if(!r.ok) throw new Error(String(r.status));
         const b=await r.blob(),u8=new Uint8Array(await b.arrayBuffer());
-        let path=f.dir+'/'+f.name+'.'+(EXT[b.type]||'bin');for(let n=2;used.has(path);n++) path=f.dir+'/'+f.name+'-'+n+'.'+(EXT[b.type]||'bin');used.add(path);
-        put(path,u8,false);bytes+=u8.length;
-      }catch(e){missing.push(f.dir+'/'+f.name+'（'+(e&&e.message||'读不到')+'）');}
-      got++;st.textContent='正在打包 '+got+' / '+files.length+' · '+(bytes/1048576).toFixed(0)+' MB';
+        BKGOT.set(f.id,{u8,type:b.type});bytes+=u8.length;
+      }catch(e){why.set(f.id,e&&e.message||'读不到');}
+      seen++;st.textContent='正在读文件 '+seen+' / '+files.length+' · '+(bytes/1048576).toFixed(0)+' MB';
     };
-    for(let i=0;i<files.length;i+=4) await Promise.all(files.slice(i,i+4).map(one)); /* four at a time */
+    for(let i=0;i<todo.length;i+=4) await Promise.all(todo.slice(i,i+4).map(one)); /* four at a time */
+    const missing=files.filter(f=>!BKGOT.has(f.id));
+    if(missing.length&&mode!=='anyway'){
+      short=true;st.className='bad';st.textContent='备份不完整：'+missing.length+' 个文件没读到，还没有下载。';
+      if(!$('#siteDlg').open) toast('备份不完整：'+missing.length+' 个文件没读到。打开网站设置可以重试');
+      return;
+    }
+    st.textContent='正在打包…';
+    const chunks=[];let zipErr=null,finish;const ended=new Promise(r=>{finish=r;});
+    const zip=new F.Zip((err,chunk,final)=>{if(err){zipErr=err;finish();return;}chunks.push(chunk);if(final) finish();});
+    const put=(path,u8,squeeze)=>{const f=squeeze?new F.ZipDeflate(path,{level:6}):new F.ZipPassThrough(path);zip.add(f);f.push(u8,true);};
+    const used=new Set();
+    files.forEach(f=>{const got=BKGOT.get(f.id);if(!got) return;const ext='.'+(EXT[got.type]||'bin');
+      let path=f.dir+'/'+f.name+ext;for(let n=2;used.has(path);n++) path=f.dir+'/'+f.name+'-'+n+ext;used.add(path);put(path,got.u8,false);});
+    const lost=missing.map(f=>f.dir+'/'+f.name+'（'+(why.get(f.id)||'读不到')+'）');
+    const trash=rows.photos.filter(p=>p.trashedAt).length;
+    const counts={photos:rows.photos.length-trash,trash,items:rows.items.length,quiz:rows.quiz.length,notes:rows.notes.length,wishes:rows.wishes.length,quizlog:quizlog.length,coupons:Object.values(done).filter(Boolean).length};
+    const data={format:2,exportedAt:day.toISOString(),counts,media:{expected:files.length,included:files.length-missing.length,missing:lost},
+      site,photos:rows.photos,items:rows.items,quiz:rows.quiz,notes:rows.notes,wishes:rows.wishes,gift:giftRow,quizlog};
     put('数据.json',F.strToU8(JSON.stringify(data,null,1)),true);
-    put('说明.txt',F.strToU8(['我们的回忆 · 备份（'+stamp+'）','',
+    put('说明.txt',F.strToU8(['我们的回忆 · 备份（'+stamp+'）',missing.length?'这个备份不完整：有 '+missing.length+' 个文件没读到，见「缺少的文件.txt」。':'','',
+      '记录：照片 '+counts.photos+' 张（另有最近删除里的 '+counts.trash+' 张）、回顾条目 '+counts.items+'、问答 '+counts.quiz+'、小纸条 '+counts.notes+'、愿望 '+counts.wishes+'、答题记录 '+counts.quizlog+'、核销过的圣诞券 '+counts.coupons+'。',
+      '文件：应该有 '+files.length+' 个，这里有 '+(files.length-missing.length)+' 个。',
+      '备份包含网站保存的照片版本（压缩过的，长边最多 2560 像素），不是手机相册里的原图。','',
       '数据.json：所有记录（照片信息、回顾里的条目、问答和答题记录、小纸条、愿望清单、刮刮乐和圣诞券）。',
       '照片/：每张照片按存的样子放着，文件名是「拍摄日期_编号」；最近删除里的在 照片/最近删除/。',
       '海报/：剧的海报。圣诞券/：核销时贴的照片和视频。','',
-      'Google 的 API key 没有放进来。',missing.length?'有 '+missing.length+' 个文件没读到，见「缺少的文件.txt」。':''].join('\n')),true);
-    if(missing.length) put('缺少的文件.txt',F.strToU8(missing.join('\n')),true);
+      'Google 的 API key 没有放进来。'].join('\n')),true);
+    if(missing.length) put('缺少的文件.txt',F.strToU8(lost.join('\n')),true);
     zip.end();await ended;if(zipErr) throw zipErr;
     const blob=new Blob(chunks,{type:'application/zip'}),url=URL.createObjectURL(blob);
-    const a=h('a',{href:url,download:'我们的回忆-备份-'+stamp+'.zip'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),300000);
-    st.textContent='备份好了：'+(files.length-missing.length)+' 个文件，'+(blob.size/1048576).toFixed(0)+' MB'+(missing.length?'（'+missing.length+' 个没读到）':'');
-    Snd.play('ok');
-  }catch(e){console.error(e);st.textContent='没打包成：'+(e&&e.message||'再试一次');}
-  finally{btn.disabled=false;}
+    const a=h('a',{href:url,download:'我们的回忆-备份-'+(missing.length?'不完整-':'')+stamp+'.zip'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),300000);
+    short=false;BKGOT.clear();
+    const size=(blob.size/1048576).toFixed(0)+' MB';
+    if(missing.length){st.className='bad';st.textContent='下载了，但不完整：缺 '+missing.length+' 个文件（清单在压缩包里），'+size;}
+    else{st.textContent='备份好了：'+files.length+' 个文件，'+size;Snd.play('ok');}
+  }catch(e){console.error(e);st.className='bad';st.textContent='没打包成：'+(e&&e.message||'再试一次');}
+  finally{btns.forEach(b=>{b.disabled=false;});btns[1].hidden=btns[2].hidden=!short;}
 }
-$('#site-backup').onclick=backup;
+$('#site-backup').onclick=()=>backup('');
+$('#site-backup-again').onclick=()=>backup('again');
+$('#site-backup-anyway').onclick=()=>backup('anyway');
 $('#site-logout').onclick=async()=>{if(window.claude&&window.claude.signOut) await window.claude.signOut();};
 $('#site-save').onclick=async()=>{
   const title=$('#site-title').value.trim()||'我们的回忆';
