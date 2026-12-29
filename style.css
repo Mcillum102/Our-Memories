@@ -379,9 +379,11 @@ body:has(#selbar) .toast{bottom:calc(150px + env(safe-area-inset-bottom))}
 .wish .box svg{width:16px;height:16px;fill:none;stroke:var(--accent-ink);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;transition:stroke-dashoffset .4s .1s}
 .wish.done .box{background:var(--accent)}
 .wish.done .box svg{stroke-dashoffset:0}
-.wish .t{flex:1;overflow-wrap:anywhere;transition:color .3s}
-.wish.done .t{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--accent)}
-.wish .d{font-size:12px;color:var(--muted)}
+.wish .t{flex:1;min-width:0;overflow-wrap:anywhere;transition:color .3s}
+.wish.done .t>span{color:var(--muted);text-decoration:line-through;text-decoration-color:var(--accent)}
+.w-sub{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;font-size:12.5px;color:var(--muted)}
+.w-go{border:0;background:none;padding:6px 0;margin-bottom:-6px;font:inherit;font-size:13.5px;font-weight:600;color:var(--accent);cursor:pointer}
+@media (pointer:coarse){.w-go{min-height:38px}}
 
 /* ===== quiz ===== */
 .qwrap{max-width:660px;margin:0 auto}

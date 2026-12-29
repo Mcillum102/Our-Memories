@@ -1573,7 +1573,7 @@ function drawMem(){
     $('#mem-title').textContent=it.title||'（未命名）';
     $('#mem-info').replaceChildren(...[
       up&&!backUp?h('button',{type:'button',class:'mem-up',onclick:()=>memGo(up.id)},'‹ 合集：'+up.title):null,
-      h('div',{class:'tagmeta'},h('span',{},it.category+(grp?' · 合集 · '+kids.length+' 条':'')),it.date&&(!grp||kids.length)?h('span',{},fmtDays(it,true)):null),
+      h('div',{class:'tagmeta'},h('span',{},it.category+(grp?' · 合集 · '+kids.length+' 条':'')),it.date&&(!grp||kids.length)?h('span',{},fmtDays(it,true)):null,it.wishId?h('span',{},'来自愿望清单'):null),
       ...noteRows(it,'mem-note')].filter(Boolean));
     /* location sits below the photos */
     const link=placeLink(it);
@@ -1948,6 +1948,7 @@ async function pickedParent(category){
 /* the same window edits a 合集: its name, words, and what is in it */
 const GP={on:false,cat:'',sel:new Set(),was:new Set()};
 let ITE=null; /* {orig, base} of the record being edited, for saveForm */
+let ITwish=null; /* the wish a new entry is written for */
 function openGroup(it,cat){
   GP.on=true;GP.cat=it?it.category:cat;GP.sel=new Set(it?kidsOf(it.id).map(k=>k.id):[]);GP.was=new Set(GP.sel);IT=it;
   $('#it-cat').replaceChildren(h('option',{value:GP.cat},GP.cat));fpClear();FP.dated=false;ITdirty=false;ITask=0;drawFP();
@@ -1993,20 +1994,21 @@ async function setParent(list,to){
   S.items=S.items.map(x=>m.has(x.id)?{...x,parent:m.get(x.id)}:x);return true;
 }
 $('#itemDlg').addEventListener('close',()=>{GP.on=false;$('#itemDlg').classList.remove('grouping');});
-function openItem(it,cat,parent){
+/* seed: what a new entry starts with (title, date, wishId) */
+function openItem(it,cat,parent,seed){
   if(isGroup(it)){openGroup(it);return;}
   const kc=it?it.category:cat;
   if(kc&&kindOf(kc)){media().edit(it,kc);return;}
-  IT=it;
-  $('#it-h').textContent=it?'编辑回忆':cat&&isFood(cat)?'添加吃的':cat&&isDay(cat)?'添加纪念日':'添加一条回忆';
+  IT=it;seed=it?null:seed||null;ITwish=seed&&seed.wishId||null;
+  $('#it-h').textContent=it?'编辑回忆':ITwish?'记下这一天':cat&&isFood(cat)?'添加吃的':cat&&isDay(cat)?'添加纪念日':'添加一条回忆';
   const sel=$('#it-cat');sel.replaceChildren();
   photoCats().forEach(c=>sel.append(h('option',{value:c},c)));
   const want=it?it.category:(cat||cats()[0]);
   sel.value=want;if(sel.value!==want) sel.value=cats()[0];
   $('#it-cat-wrap').hidden=!it&&!!cat; /* added from a section, so it belongs there */
   GP.on=false;$('#itemDlg').classList.remove('grouping');drawParent(it?it.parent:parent);
-  fpClear();FP.dated=false;ITdirty=false;ITask=0;drawFP();
-  $('#it-title').value=it?it.title||'':'';
+  fpClear();FP.dated=!!(seed&&seed.date);ITdirty=false;ITask=0;drawFP();
+  $('#it-title').value=(it||seed||{}).title||'';
   $('#it-note').value=it?it.note||'':'';$('#it-note2').value=it?it.note2||'':'';
   /* a new memory starts in the year (and month) being looked at */
   const now=isoDate(new Date());let day=now;
@@ -2014,7 +2016,7 @@ function openItem(it,cat,parent){
     if(S.recapMonth!=null){const ym=S.recapYear+'-'+String(S.recapMonth+1).padStart(2,'0');day=now.startsWith(ym)?now:ym+'-01';}
     else if(S.recapYear!==CUR_YEAR) day=S.recapYear+'-01-01';
   }
-  calOpen(it,day);
+  calOpen(it,seed&&seed.date||day);
   $('#it-place').value=it?it.place||'':'';
   geoShow('it',it);if(VIS.on) visGo(0);
   $('#it-del').hidden=!it;itResetDel();
@@ -2028,6 +2030,7 @@ function itemForm(){
     createdAt:IT?IT.createdAt||Date.now():Date.now()};
   const up=$('#it-parent').value;if(up&&up!=='new') data.parent=up;
   if(IT&&IT.picks) data.picks=IT.picks;
+  const wish=IT?IT.wishId:ITwish;if(wish) data.wishId=wish;
   if(VIS.on){
     const clean=[...VIS.list].sort((x,y)=>String(x.date).localeCompare(String(y.date))).map(({_k,...v})=>v);
     if(clean.length>1||clean[0].note){for(const k of ['place','placeId','lat','lng','dates']) delete data[k];Object.assign(data,dateFields(clean.map(v=>v.date)),{place:'',visits:clean});}
@@ -2104,7 +2107,7 @@ async function saveSplit(category){
     const at=Date.now(),made=[];
     for(let k=0;k<list.length;k++){
       const x=list[k],p=x.id?S.photos.find(q=>q.id===x.id)||{}:{},date=x.date||(x.file?takenAt(x.file,await exifTaken(x.file)).date:p.date||isoDate(new Date()));
-      const data={category,title:x.name.trim(),note:'',note2:'',date,place:p.place||'',...(p.placeId?{placeId:p.placeId}:{}),...(parent?{parent}:{}),createdAt:at+k};let id='';
+      const data={category,title:x.name.trim(),note:'',note2:'',date,place:p.place||'',...(p.placeId?{placeId:p.placeId}:{}),...(parent?{parent}:{}),...(ITwish&&!k?{wishId:ITwish}:{}),createdAt:at+k};let id='';
       if(!await run(async()=>{id=(await S.db.collection('items').add(data)).id;})) break;
       if(!itemById(id)) S.items=[...S.items,{id,...data}];made.push([x,id]);
     }
@@ -2139,7 +2142,7 @@ $('#it-save').onclick=async()=>{
   const ok=id?!!(saved=await saveForm(id,ITE,data)):await run(async()=>{id=(await S.db.collection('items').add(data)).id;},'');
   FP.busy=false;
   if(ok){
-    if(!files.length) toast('已保存');
+    if(!files.length) toast(ITwish&&!IT?'记下了。点「看这条回忆」可以加照片':'已保存');
     S.items=itemById(id)?S.items.map(x=>x.id===id?{id,...saved}:x):[...S.items,{id,...saved}];
     if(ids.length) await patchPhotos(S.photos.filter(p=>ids.includes(p.id)),p=>withOwn(p,{itemIds:[...new Set([...(p.itemIds||[]),id])],...tagFill(id,p)}),'');
     if(IT&&visitsOf(IT).length&&VIS.moves&&VIS.moves.length){ /* a time that got another date or place: its photos go with it */
@@ -2151,7 +2154,7 @@ $('#it-save').onclick=async()=>{
     const was=IT&&!IT.dates&&!visitsOf(IT).length&&IT.date,moved=was&&!data.dates&&!data.visits&&data.date!==was?photosOf(id).filter(p=>p.date===was&&!ids.includes(p.id)):[];
     if(moved.length&&await patchPhotos(moved,()=>({date:data.date}),'')) toast('已保存，'+moved.length+' 张照片的日期也改成了 '+fmtDay(data.date));
     if(files.length) runUpload(files,id);
-    $('#itemDlg').close();const now={id,...saved};if(!inYear(now,S.recapYear)) S.recapYear=yearOf(now);Snd.play('pop');if(S.view==='recap')renderRecap(false);if($('#memDlg').open) drawMem();}
+    $('#itemDlg').close();const now={id,...saved};if(!inYear(now,S.recapYear)) S.recapYear=yearOf(now);Snd.play('pop');if(S.view==='recap')renderRecap(false);else if(S.view!=='album') rerender();if($('#memDlg').open) drawMem();}
 };
 itResetDel=twoStep($('#it-del'),async()=>{
   if(!IT)return;
@@ -2186,7 +2189,8 @@ function renderCorner(anim){
   if(!notes.length) v.append(h('div',{class:'empty rv',style:'margin-bottom:54px'},'还没有纸条。写一句想说的话，贴在这里；也可以封存到某一天再打开。'));
   else v.append(h('div',{class:'notes',style:'margin-bottom:54px'},notes.map((n,i)=>noteEl(n,i))));
   // wishes
-  const wishes=[...S.wishes].sort((a,b)=>(!!a.done-!!b.done)||(a.createdAt||0)-(b.createdAt||0));
+  const low=w=>!!w.done&&!JUST.has(w.id); /* done ones sink to the bottom, but not from under the finger */
+  const wishes=[...S.wishes].sort((a,b)=>(low(a)-low(b))||(a.createdAt||0)-(b.createdAt||0));
   const done=wishes.filter(w=>w.done).length;
   const inp=h('input',{id:'wish-in',maxlength:'60',placeholder:'想一起做的事，比如：去看一次极光',autocomplete:'off'});
   const addWish=async()=>{
@@ -2218,18 +2222,28 @@ function noteEl(n,i){
     h('p',{},n.text),
     h('div',{class:'by'},n.by?'— '+n.by:'',n.sealUntil?h('span',{class:'tag'},'胶囊已开启'):null,del));
 }
+/* A finished wish can become an entry of its own. The entry remembers the wish (wishId) and nothing is written on the wish,
+   so un-ticking or deleting either one leaves the other alone, and a deleted entry simply offers to be written again. */
+const JUST=new Set(); /* ticked since this page was opened: they stay where they are until next time */
+const wishMem=id=>S.items.filter(i=>i.wishId===id).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0))[0];
 function wishEl(w){
   const box=h('button',{class:'box',type:'button','aria-label':w.done?'标为未完成':'标为完成'});
   box.innerHTML='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7"/></svg>';
   box.addEventListener('click',async()=>{
     const wasDone=!!w.done;
     if(!wasDone){const [x,y]=center(box);FX.confetti(x,y,50);Snd.play('ok');}
-    await run(()=>S.db.doc('wishes/'+w.id).update({done:!wasDone,doneAt:wasDone?null:Date.now()}),'');
+    const patch={done:!wasDone,doneAt:wasDone?null:Date.now()};
+    if(!wasDone) JUST.add(w.id);
+    if(!await run(()=>S.db.doc('wishes/'+w.id).update(patch),'')){JUST.delete(w.id);return;}
+    S.wishes=S.wishes.map(x=>x.id===w.id?{...x,...patch}:x);rerender(); /* at once, without waiting for the live update */
   });
   const del=h('button',{class:'btn danger small',type:'button'},'删除');
   twoStep(del,()=>run(()=>S.db.doc('wishes/'+w.id).delete(),''));
-  return h('div',{class:'wish'+(w.done?' done':'')},box,h('span',{class:'t'},w.text),
-    w.done&&w.doneAt?h('span',{class:'d'},fmtDay(isoDate(new Date(w.doneAt)))):null,del);
+  const mem=wishMem(w.id),day=w.doneAt?isoDate(new Date(w.doneAt)):'';
+  const go=mem?h('button',{type:'button',class:'w-go',onclick:()=>openMemory(mem.id)},'看这条回忆 ›')
+    :w.done?h('button',{type:'button',class:'w-go',onclick:()=>openItem(null,null,null,{title:w.text,date:day,wishId:w.id})},'记下这一天 ›'):null;
+  return h('div',{class:'wish'+(w.done?' done':''),'data-wish':w.id},box,h('div',{class:'t'},h('span',{},w.text),
+    w.done&&day||go?h('div',{class:'w-sub'},w.done&&day?h('span',{},(+day.slice(0,4)===CUR_YEAR?fmtDay(day):fmtFull(day))+' 完成'):null,go):null),del);
 }
 function openNote(){
   $('#n-text').value='';$('#n-by').value=Pref.get('author','');$('#n-seal').value='';
@@ -2751,6 +2765,7 @@ function show(scroll,still){
   if(SC.key&&SC.key!==key) SC.pos[SC.key]=window.scrollY;
   if(next!==S.view&&S.view==='quiz'&&Q.on){stopTimer();Q.on=false;Q.token++;bkClosed('quizplay');}
   const keep=still&&DRAWN[next]&&!(next==='album'&&(S.sel||$('#selbar')));
+  if(next!=='corner'&&JUST.size){JUST.clear();DRAWN.corner='';} /* next time the finished wishes are at the bottom */
   S.view=next;S.albumItem=tagFromHash();S.sel=null;
   VIEWS.forEach(x=>$('#v-'+x).classList.toggle('on',x===S.view));
   renderHeader();
