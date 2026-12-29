@@ -371,9 +371,8 @@ function polaroid(p,list,opts){
   const el=h('button',{class:'pol'+(opts.sm?' sm':'')+(opts.sq?' sq':'')+(opts.cls?' '+opts.cls:''),type:'button',style:'--rot:'+rot(p.id)+'deg','aria-label':p.caption||'查看照片'},
     h('span',{class:'tape'}),
     src?h('img',{src,alt:p.caption||'',loading:'lazy',draggable:'false',width:p.w||null,height:p.h||null}):null,
-    h('span',{class:'pcap'},p.caption||p.place||fmtFull(p.date)||''),
-    opts.badge?h('span',{class:'onyr'},opts.badge):null,
-    opts.pick?h('span',{class:'pick','aria-hidden':'true'},'✓'):photoTag(p));
+    h('span',{class:'pcap'},opts.plain?p.caption||'':p.caption||p.place||fmtFull(p.date)||''),
+    opts.pick?h('span',{class:'pick','aria-hidden':'true'},'✓'):opts.plain?null:photoTag(p));
   if(opts.pick){
     const paint=()=>{const on=opts.pick.has(p.id);el.classList.toggle('sel',on);el.setAttribute('aria-pressed',String(on));};
     paint();el.addEventListener('click',()=>{if(opts.pick.has(p.id))opts.pick.delete(p.id);else opts.pick.add(p.id);paint();drawSelBar();});
@@ -419,6 +418,75 @@ function mount3D(scene,k,now){
 const waiting=k=>S.dbState==='connecting'||(S.dbState==='ok'&&!S.loaded[k]);
 function statEl(n,label,k){return h('div',{class:'stat tilt rv'},waiting(k||'items')?h('b',{class:'wait'},'…'):h('b',{'data-n':n},0),h('span',{},label));}
 
+/* 首页精选: one thing worth another look, right under the title. First what happened on this very day in an earlier year,
+   then the days around it (and it says so), otherwise the newest entry. The words and the photos of one entry make one
+   card, a 合集 counts as one, and only the first card is open: what else there is that day waits in short rows, by year. */
+const agoText=n=>n===1?'一年前':n===2?'两年前':n+' 年前';
+const oldFirst=(a,b)=>takenKey(a).localeCompare(takenKey(b))||(a.createdAt||0)-(b.createdAt||0);
+const ownersOf=p=>tagsOf(p).map(itemById).filter(i=>!kindOf(i.category)); /* the entries a photo belongs to */
+function pastDays(now,reach){
+  const today=isoDate(now),t=dayNo(today),cards=new Map();
+  const near=d=>{ /* n: years ago; off: days away from that year's today */
+    if(!/^\d{4}-\d\d-\d\d$/.test(d||'')||+d.slice(0,4)>=CUR_YEAR) return null;
+    const n=Math.round((t-dayNo(d))/365.25),off=d.slice(5)===today.slice(5)?0:Math.max(1,Math.abs(dayNo(d)-Date.UTC(now.getFullYear()-n,now.getMonth(),now.getDate())/864e5));
+    return n>0&&off<=reach?{n,off}:null;
+  };
+  const put=(it,d,p)=>{
+    const x=near(d);if(!x) return;
+    const up=it?parentOf(it):null,top=up||it||null,key=(top?top.id:'')+' '+x.n;
+    let c=cards.get(key);if(!c) cards.set(key,c={it:top,n:x.n,off:x.off,day:d,kids:[],photos:[]});
+    if(x.off<c.off||(x.off===c.off&&d<c.day)){c.off=x.off;c.day=d;}
+    if(up&&!c.kids.includes(it)) c.kids.push(it);if(p&&!c.photos.includes(p)) c.photos.push(p);
+  };
+  real(S.items).filter(i=>!kindOf(i.category)).forEach(i=>daysOf(i).forEach(d=>put(i,d)));
+  S.photos.forEach(p=>{const own=ownersOf(p);(own.length?own:[null]).forEach(i=>put(i,p.date,p));});
+  const rich=c=>(c.photos.length?2:0)+(c.it&&(c.it.note||c.it.note2)?2:0)+(c.it&&!isFood(c.it.category)?1:0);
+  return [...cards.values()].map(c=>{
+    if(c.kids.length===1){c.it=c.kids[0];c.kids=[];} /* one thing out of a 合集 stands for itself */
+    c.photos=c.photos.length||!c.it?c.photos.sort(oldFirst):front(c.it,photosOf(c.it.id)); /* none from that day: the entry's own */
+    return c;
+  }).sort((a,b)=>a.off-b.off||rich(b)-rich(a)||a.n-b.n);
+}
+function newestCard(){
+  const late=(a,b)=>(b.createdAt||0)-(a.createdAt||0),p=[...S.photos].sort(late)[0];
+  let it=real(S.items).filter(i=>!kindOf(i.category)).sort(late)[0];if(!it&&!p) return null;
+  if(p&&(!it||(p.createdAt||0)>(it.createdAt||0))) it=ownersOf(p)[0]||null; /* photos just added to something older count as well */
+  return {it,n:0,kids:[],day:it?'':p.date,photos:it?front(it,photosOf(it.id)):S.photos.filter(q=>q.date===p.date&&!ownersOf(q).length).sort(oldFirst)};
+}
+function lookAgain(now){
+  if(S.dbState==='none') return null;
+  if(waiting('items')||waiting('photos')) return h('div',{class:'block skel','aria-label':'回忆加载中'},h('div',{class:'card'},h('i'),h('i'),h('i')));
+  const day=pastDays(now,0),week=day.length?[]:pastDays(now,3),last=day.length||week.length?null:newestCard();
+  const [first,...rest]=day.length?day:week.length?week:last?[last]:[];
+  if(!first) return h('div',{class:'block empty rv'},'还没有回忆。从今天的一件小事写起。',h('div',{},h('button',{class:'btn primary',type:'button',onclick:()=>openQuick('')},'写一条回忆')));
+  rest.sort((a,b)=>a.n-b.n); /* stable: within a year the closest and fullest stay first */
+  const name=c=>c.it?c.it.title||'（未命名）':c.n?'那天拍的照片':'刚传的照片',what=c=>c.kids.map(k=>k.title).join('、'),open=OPENED.has('again'),few=open?rest:rest.slice(0,3);
+  const row=c=>h('button',{type:'button',class:'tk-row',onclick:()=>c.it?openMemory(c.it.id):openLB(c.photos[0].id,c.photos)},
+    c.photos.length?h('img',{src:thumbUrl(c.photos[0].assetId),alt:'',loading:'lazy'}):h('i',{class:'tk-dot',style:'--sc:'+catColor(c.it.category)}),
+    h('span',{},h('b',{},name(c)),h('small',{},[c.off?fmtDay(c.day):'',what(c)||(c.it?c.it.category:''),c.photos.length>1?c.photos.length+' 张':''].filter(Boolean).join(' · '))),h('u',{},'›'));
+  const years=new Set([first,...rest].map(c=>c.n)).size>1;let y=0;
+  return h('div',{class:'block again rv'},
+    h('div',{class:'block-h'},h('h2',{},day.length?'那年今日':week.length?'那年这周':'最近记下的'),day.length?h('span',{class:'muted'},fmtDay(isoDate(now))):week.length?h('span',{class:'muted'},'那年今天没有记录，这是前后几天的'):null),
+    againCard(first,name(first),what(first)),
+    rest.length?h('div',{class:'again-more'},few.flatMap(c=>[years&&c.n!==y&&(y=c.n)?h('div',{class:'again-y'},c.day.slice(0,4)+' 年 · '+agoText(c.n)):null,row(c)]),
+      rest.length>3?h('button',{type:'button',class:'edit-link',onclick:()=>{if(open) OPENED.delete('again');else OPENED.add('again');const el=$('#v-home .again');if(el) el.replaceWith(lookAgain(new Date()));$('#v-home .again').classList.add('in');}},open?'收起':'还有 '+(rest.length-3)+' 条'):null):null);
+}
+function againCard(c,name,what){
+  const it=c.it,vis=c.day&&it?visitsOf(it):[],k=vis.findIndex(v=>v.date===c.day),days=it?daysOf(it):[],at=k>=0?vis[k]:it,go=()=>openMemory(it.id);
+  const when=!c.day?it&&it.date?fmtDays(it,true):'':fmtFull(c.day)+(k>=0?' · 第 '+(k+1)+' 次':it&&!isGroup(it)&&days.length>1&&days.includes(c.day)?' · 共 '+days.length+' 天里的第 '+(days.indexOf(c.day)+1)+' 天':'');
+  const said=c.kids.flatMap(x=>[x.note,x.note2].filter(Boolean).map(t=>h('p',{class:'who-note'},h('b',{},x.title),t))).slice(0,3);
+  const strip=c.photos.length?h('div',{class:'onday',onclick:e=>e.stopPropagation()},c.photos.slice(0,8).map(p=>polaroid(p,c.photos,{sq:true,sm:true,plain:true})),
+    c.photos.length>8&&it?h('button',{type:'button',class:'again-all',onclick:go},'共 '+c.photos.length+' 张 ›'):null):null;
+  const el=h('div',{class:'card again-card'+(it?' card-link':''),style:'--sc:'+(it?catColor(it.category):'var(--accent)'),role:it?'button':null,tabindex:it?'0':null,'aria-label':it?name+'：看详情':null,'data-item':it?it.id:null,
+      onclick:it?go:null,onkeydown:e=>{if(it&&e.target===el&&(e.key==='Enter'||e.key===' ')){e.preventDefault();go();}}},
+    c.n?h('span',{class:'tag again-ago'},c.day.slice(0,4)+' 年 · '+agoText(c.n)):null,
+    h('h3',{},name),what?h('div',{class:'group-in'},h('span',{},what)):null,
+    h('div',{class:'meta'},when?h('span',{},when):null,at?placeLink(at):null),
+    k>=0&&vis[k].note?h('p',{},vis[k].note):null,it?noteRows(it):null,said,strip,
+    it?h('div',{class:'thumbs'},h('span',{},'看这条回忆 →')):null);
+  return el;
+}
+
 function renderHome(anim){
   const v=mount('v-home',anim);
   const k=S.theme;
@@ -456,6 +524,7 @@ function renderHome(anim){
         h('button',{class:'edit-link',type:'button',onclick:openSite},'设置'))),
     scene);
   v.append(hero);
+  const again=lookAgain(now);if(again) v.append(again);
   hero.addEventListener('pointermove',e=>{
     const r=hero.getBoundingClientRect(),dx=(e.clientX-r.left)/r.width-.5,dy=(e.clientY-r.top)/r.height-.5,sv=scene.firstElementChild;
     if(sv) sv.style.transform='perspective(900px) rotateY('+(dx*16)+'deg) rotateX('+(-dy*11)+'deg)';
@@ -472,14 +541,6 @@ function renderHome(anim){
   const jar=h('button',{class:'jar',type:'button','aria-label':'抽一条回忆'});jar.innerHTML=JAR_SVG;
   jar.addEventListener('click',()=>drawJar(jar,out));
   v.append(h('div',{class:'block jar-block rv'},h('div',{class:'jar-col'},jar,h('div',{class:'muted jar-hint'},'点一下罐子，抽一条回忆')),out));
-
-  // --- on this day ---
-  const mmdd=isoDate(now).slice(5);
-  const onday=photos.filter(p=>String(p.date||'').slice(5)===mmdd&&yearOf(p)<CUR_YEAR);
-  if(onday.length){
-    v.append(h('div',{class:'block rv'},h('div',{class:'block-h'},h('h2',{},'那年今日')),
-      h('div',{class:'onday'},onday.map(p=>polaroid(p,onday,{sq:true,sm:true,badge:yearOf(p)+' 年'})))));
-  }
 
   // --- 3D photo ring ---
   if(photos.length>=3){

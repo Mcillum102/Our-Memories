@@ -248,9 +248,18 @@ main{position:relative;z-index:2;max-width:1100px;margin:0 auto;padding:calc(84p
 .pol .pcap{position:absolute;left:10px;right:10px;bottom:9px;font-family:var(--hand);font-size:18px;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .pol .tape{position:absolute;top:-11px;left:50%;width:74px;height:22px;margin-left:-37px;background:var(--tape);opacity:.82;transform:rotate(calc(var(--rot,0deg)*-1.6 + 2deg));box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .pol.sm{padding:7px 7px 30px}.pol.sm .pcap{font-size:15px;bottom:6px;line-height:20px}
-.onday{display:flex;gap:26px;overflow-x:auto;padding:14px 6px 22px}
-.onday .pol{flex:0 0 170px;width:170px}
-.onyr{position:absolute;top:-10px;right:-8px;background:var(--accent);color:var(--accent-ink);border-radius:999px;font-size:12px;padding:1px 10px;font-weight:700;z-index:2}
+.onday{display:flex;gap:20px;overflow-x:auto;overscroll-behavior-x:contain;margin:4px -16px -20px;padding:18px 18px 34px} /* room below for the shadows, which the scrolling box would cut off */
+.onday .pol{flex:0 0 136px;width:136px}
+@media (min-width:801px){.onday .pol{flex-basis:168px;width:168px}}
+/* 首页精选: 那年今日 / 那年这周 / 最近记下的 */
+.card.again-card h3{font-family:var(--serif);font-size:21px;font-weight:700;line-height:1.35;padding:0}
+.card.again-card:hover{transform:translateY(-3px)}
+.again-ago{margin-bottom:6px;font-size:12px}
+.again-all{flex:none;align-self:center;border:0;background:none;padding:12px 6px;font:inherit;font-size:14px;color:var(--accent);cursor:pointer}
+.again-more{display:grid;gap:2px;margin-top:10px;padding:4px;border:1px solid var(--line);border-radius:14px;background:var(--glass)}
+.again-more>.edit-link{justify-self:center;min-height:36px}
+.again-y{padding:8px 10px 2px;font-size:12.5px;color:var(--muted)}
+.block.empty .btn{margin-top:14px}
 
 /* ===== album ===== */
 .toolbar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:14px 0 26px}
