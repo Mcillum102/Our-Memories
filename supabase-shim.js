@@ -49,8 +49,9 @@
       '<h2 id="auth-title">我们的回忆</h2>' +
       '</div><div class="auth-body">' +
       '<p id="auth-msg" class="authmsg">登录后才能看到内容</p>' +
-      '<label>邮箱<input id="auth-email" type="email" autocomplete="username" required></label>' +
-      '<label>密码<input id="auth-pass" type="password" autocomplete="current-password" required></label>' +
+      '<label class="field">邮箱<input id="auth-email" type="email" autocomplete="username" required></label>' +
+      '<div class="field"><label for="auth-pass">密码</label><span class="pw"><input id="auth-pass" type="password" autocomplete="current-password" required>' +
+      '<button class="pw-eye" id="auth-eye" type="button" aria-controls="auth-pass" aria-label="显示密码">显示</button></span></div>' +
       '<button class="btn primary" id="auth-go" type="submit">登录</button>' +
       '<button class="btn" id="auth-out" type="button" hidden>换个账号登录</button>' +
       '</div></form>';
@@ -60,6 +61,17 @@
     return el;
   })();
   const $w = (id) => wall.querySelector('#' + id);
+
+  /* 显示 / 隐藏 the password. It goes back to dots before it is sent and when the screen leaves, so the browser's
+     password manager still sees a password box. */
+  const peek = (on) => {
+    $w('auth-pass').type = on ? 'text' : 'password';
+    const b = $w('auth-eye');
+    b.textContent = on ? '隐藏' : '显示';
+    b.setAttribute('aria-label', on ? '隐藏密码' : '显示密码');
+  };
+  $w('auth-eye').onclick = () => peek($w('auth-pass').type === 'password');
+  $w('auth-eye').onmousedown = (e) => e.preventDefault(); /* a tap leaves the cursor, and a phone's keyboard, where they are */
 
   /* While the sign-in screen is up, the page behind it cannot be tabbed into, tapped or scrolled. Everything goes
      back the way it was when the screen leaves. */
@@ -78,6 +90,7 @@
   function shut() {
     if (wall.hidden) return;
     if (wall.contains(document.activeElement)) document.activeElement.blur();
+    peek(false);
     wall.hidden = true;
     later.disconnect();
     held.forEach((el) => { el.inert = false; });
@@ -109,8 +122,8 @@
       $w('auth-go').hidden = false;
       $w('auth-go').disabled = false;
       $w('auth-go').textContent = '登录';
-      $w('auth-email').closest('label').hidden = false;
-      $w('auth-pass').closest('label').hidden = false;
+      $w('auth-email').closest('.field').hidden = false;
+      $w('auth-pass').closest('.field').hidden = false;
       $w('auth-msg').textContent = note || '登录后才能看到内容';
       $w('auth-msg').classList.toggle('bad', !!note);
       setTimeout(() => $w('auth-email').focus(), 50);
@@ -126,6 +139,7 @@
           return;
         }
         const btn = $w('auth-go');
+        peek(false);
         btn.disabled = true;
         btn.textContent = '登录中…';
         const { error } = await sb.auth.signInWithPassword({
@@ -150,8 +164,8 @@
     return new Promise((resolve) => {
       const go = $w('auth-go');
       show();
-      $w('auth-email').closest('label').hidden = true;
-      $w('auth-pass').closest('label').hidden = true;
+      $w('auth-email').closest('.field').hidden = true;
+      $w('auth-pass').closest('.field').hidden = true;
       $w('auth-out').hidden = true;
       $w('auth-msg').textContent = '连不上服务器，登录还保留着。检查一下网络，再试一次。';
       $w('auth-msg').classList.add('bad');
@@ -178,8 +192,8 @@
     return new Promise((resolve) => {
       show();
       wall.querySelector('form').onsubmit = (e) => e.preventDefault();
-      $w('auth-email').closest('label').hidden = true;
-      $w('auth-pass').closest('label').hidden = true;
+      $w('auth-email').closest('.field').hidden = true;
+      $w('auth-pass').closest('.field').hidden = true;
       $w('auth-go').hidden = true;
       $w('auth-msg').textContent = (email || '这个账号') + ' 不在成员名单里，没有权限。';
       $w('auth-msg').classList.add('bad');

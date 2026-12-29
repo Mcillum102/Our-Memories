@@ -806,8 +806,14 @@ html.auth-open{scrollbar-gutter:auto} /* no empty strip beside the sign-in scree
 .auth-head,.auth-body{display:grid;gap:12px}
 .authbox{margin:auto;width:min(360px,100%);display:grid;gap:12px;padding:26px 22px;border-radius:22px;background:var(--surface);border:1px solid var(--line);box-shadow:var(--shadow),0 20px 60px rgba(0,0,0,.4)}
 .authbox h2{margin:0;font-family:var(--serif);font-size:26px}
-.authbox label{display:grid;gap:5px;font-size:13px;color:var(--muted)}
-.authbox input{padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:var(--glass);color:var(--ink);font:inherit;font-size:16px}
+.authbox .field{display:grid;gap:5px;font-size:13px;color:var(--muted)}
+.authbox input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:12px;border:1px solid var(--line);border-color:color-mix(in srgb,var(--ink) 55%,transparent);background:var(--glass);color:var(--ink);font:inherit;font-size:16px}
+.authbox .pw{display:grid;position:relative}
+.authbox .pw input{padding-right:62px}
+.pw-eye{position:absolute;right:4px;top:4px;bottom:4px;min-width:48px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-size:13px;cursor:pointer}
+.pw-eye:hover{background:var(--accent-soft);color:var(--ink)}
+.authbox :focus-visible{outline:2px solid var(--accent);outline-color:color-mix(in srgb,var(--accent) 80%,var(--ink));outline-offset:2px}
+.authbox .btn.primary{box-shadow:0 2px 10px -5px var(--accent)}
 .authbox .authmsg{margin:0;font-size:13px;color:var(--muted)}
 .authbox .authmsg.bad{color:var(--bad)}
 .authlogo{width:76px;height:76px;display:block}
