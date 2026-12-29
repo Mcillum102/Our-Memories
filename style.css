@@ -1111,6 +1111,22 @@ html.dark :is(input,select,textarea,.dlg,dialog){color-scheme:dark}
 /* 随手记: the name, a line each and the day; the rest waits behind 更多 */
 #itemDlg.quick .dlg>:is(#it-cat-wrap,#it-parent-wrap,.pick-row,#it-vis,#it-cal,#it-visnote-wrap,#it-geo-list,#it-geo-state,label:has(#it-place)),#itemDlg.quick .two-notes>p,#itemDlg:not(.quick) #it-more{display:none}
 #it-more{justify-self:start;min-height:38px;padding:4px 0}
+/* 写回忆: room to write. Three lines at least on a phone; on a computer a wide window with the two comments side by side */
+#itemDlg textarea{min-height:100px;max-height:none;resize:none;overflow:hidden}
+@media (min-width:801px){
+  #itemDlg{width:min(800px,94vw)}
+  #itemDlg .dlg{padding:30px 34px 26px;gap:18px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:dense}
+  #itemDlg .dlg>*{grid-column:1/-1}
+  #itemDlg:not(.split) .dlg>:is(#it-cat-wrap:not([hidden]):has(~#it-parent-wrap:not([hidden])),#it-cat-wrap:not([hidden])~#it-parent-wrap){grid-column:auto;align-content:start}
+  #itemDlg .dlg>.dlg-actions{bottom:-26px;margin:0 -34px -26px;padding:14px 34px 24px}
+  #itemDlg h3{font-size:25px}
+  #itemDlg .dlg label,#itemDlg .pick-row>span{font-size:14px}
+  #itemDlg :is(input,textarea,.pk){font-size:16px;padding:12px 14px}
+  #itemDlg #it-title{font-size:19px}
+  #itemDlg .two-notes{display:grid;grid-template-columns:1fr 1fr;gap:8px 18px}
+  #itemDlg .two-notes>p{grid-column:1/-1}
+  #itemDlg .two-notes textarea{min-height:168px}
+}
 #it-draft{margin:0;font-size:13px}
 #it-draft[hidden]{display:none}
 #itemDlg:not(.grouping) #it-kids{display:none}

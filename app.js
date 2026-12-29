@@ -2057,6 +2057,7 @@ function openGroup(it,cat){
   $('#itemDlg').classList.add('grouping');drawKids();$('#it-del').hidden=!it;itResetDel();
   ITE=it?{orig:copyOf(it),base:groupForm()}:null;
   if(!$('#itemDlg').open) $('#itemDlg').showModal();
+  growBoxes();
 }
 function groupForm(){
   const old=IT||{};
@@ -2131,7 +2132,7 @@ function qkSaved(){if(QK.slot!=null){Draft.set(QK.slot,null);qkDone();}}
 const writeText=()=>Draft.get('')?'接着写草稿':'写一条回忆';
 function writeLabel(){const b=$('#home-write');if(b) b.textContent=writeText();}
 $('#it-draft-x').onclick=()=>{const slot=QK.slot;if(slot==null) return;Draft.set(slot,null);openItem(null,null,null,QK.seed,slot);$('#it-draft').hidden=true;$('#it-title').focus();};
-$('#it-more').onclick=()=>{$('#itemDlg').classList.remove('quick');qkFit();};
+$('#it-more').onclick=()=>{$('#itemDlg').classList.remove('quick');qkFit();growBoxes();};
 /* an iPhone's keyboard covers the page without making it any shorter: the short form moves up with it, so 保存 stays in sight */
 function qkFit(){
   const vv=window.visualViewport,d=$('#itemDlg'),full=document.documentElement.clientHeight;if(!vv) return;
@@ -2141,6 +2142,18 @@ function qkFit(){
 }
 if(window.visualViewport) ['resize','scroll'].forEach(t=>visualViewport.addEventListener(t,qkFit));
 $('#itemDlg').addEventListener('close',qkFit);
+/* the boxes for the comments grow with what is written in them, so nothing has to be read through a two-line slot.
+   Newer browsers do that by themselves (field-sizing in style.css); an iPhone that is a little behind gets it from here */
+const GROWS=!!window.CSS&&CSS.supports('field-sizing','content');
+function growBoxes(){
+  if(GROWS) return;
+  const d=$('#itemDlg .dlg'),top=d.scrollTop,boxes=$$('textarea',d).filter(t=>t.getClientRects().length);
+  boxes.forEach(t=>t.style.height='auto');
+  boxes.map(t=>t.scrollHeight+t.offsetHeight-t.clientHeight).forEach((px,i)=>boxes[i].style.height=px+'px');
+  d.scrollTop=top;
+}
+$('#itemDlg').addEventListener('input',e=>{if(e.target.tagName==='TEXTAREA') growBoxes();});
+addEventListener('resize',()=>{if($('#itemDlg').open) growBoxes();});
 /* seed: what a new entry starts with (any of its fields); slot: opened short, and where its draft is kept */
 function openItem(it,cat,parent,seed,slot){
   if(isGroup(it)){openGroup(it);return;}
@@ -2172,6 +2185,7 @@ function openItem(it,cat,parent,seed,slot){
   const more=from.parent||from.place||daysOf(from).length>1||visitsOf(from).length||(from.category&&from.category!==cats()[0]);
   $('#itemDlg').classList.toggle('quick',slot!=null&&!more);$('#it-draft').hidden=true;
   if(!$('#itemDlg').open) $('#itemDlg').showModal();
+  growBoxes();
   if(slot!=null){QK.slot=slot;QK.was=JSON.stringify(qkForm());}
 }
 /* the memory as the window reads now: noted when it opens, and again on 保存 */
@@ -2203,6 +2217,7 @@ function visStart(){
 }
 function drawVis(){
   const box=$('#it-vis');box.hidden=$('#it-visnote-wrap').hidden=!VIS.on;if(!VIS.on) return;
+  if($('#itemDlg').open) growBoxes();
   $('#it-visnote-h').textContent='第 '+(VIS.i+1)+' 次的 notes（可不写）';
   box.replaceChildren(h('div',{class:'chips'},VIS.list.map((v,k)=>h('button',{type:'button',class:'chip'+(k===VIS.i?' on':''),'aria-pressed':String(k===VIS.i),onclick:()=>{visKeep();visGo(k);}},'第 '+(k+1)+' 次 '+(fmtDay(k===VIS.i?$('#it-date').value:v.date)||'没选日期'))),
       h('button',{type:'button',class:'chip',id:'it-vis-add',onclick:()=>{visKeep();VIS.list.push({date:'',place:''});visGo(VIS.list.length-1);}},'＋ 再加一次')),
