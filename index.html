@@ -88,6 +88,7 @@
 <!-- 回忆条目 -->
 <dialog id="itemDlg"><div class="dlg">
   <h3 id="it-h">添加一条回忆</h3>
+  <p class="muted" id="it-draft" hidden>上次没写完的，接着写。<button type="button" class="edit-link" id="it-draft-x">清空重来</button></p>
   <label id="it-cat-wrap">分类<select id="it-cat"></select></label>
   <div id="it-photos" class="it-photos" hidden></div>
   <input type="file" id="it-file" accept="image/*" multiple hidden>
@@ -101,6 +102,7 @@
   <div class="pick-row"><span class="muted">日期</span><div class="chips"><button type="button" class="chip" id="it-one">一天</button><button type="button" class="chip" id="it-many">好几天</button><button type="button" class="chip" id="it-times">好几次</button></div></div>
   <div id="it-vis" class="cal" hidden></div>
   <input id="it-date" type="date" aria-label="日期">
+  <button type="button" class="edit-link" id="it-more">更多：分类、合集、好几天、地点</button>
   <div id="it-cal" class="cal" hidden></div>
   <label>地点（可不写）<input id="it-place" maxlength="80" autocomplete="off" placeholder="店名 / 地名，例如：Richmond Night Market"></label>
   <div id="it-geo-list"></div>

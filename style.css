@@ -1096,6 +1096,11 @@ body:has(#story:not([hidden])) .toast{bottom:auto;top:calc(64px + env(safe-area-
 html.dark :is(input,select,textarea,.dlg,dialog){color-scheme:dark}
 /* 合集 */
 #it-newgroup[hidden]{display:none}#it-newgroup{margin-top:6px}
+/* 随手记: the name, a line each and the day; the rest waits behind 更多 */
+#itemDlg.quick .dlg>:is(#it-cat-wrap,#it-parent-wrap,.pick-row,#it-vis,#it-cal,#it-visnote-wrap,#it-geo-list,#it-geo-state,label:has(#it-place)),#itemDlg.quick .two-notes>p,#itemDlg:not(.quick) #it-more{display:none}
+#it-more{justify-self:start;min-height:38px;padding:4px 0}
+#it-draft{margin:0;font-size:13px}
+#it-draft[hidden]{display:none}
 #itemDlg:not(.grouping) #it-kids{display:none}
 #itemDlg.grouping .dlg>:is(#it-cat-wrap,#it-parent-wrap,.pick-row,#it-vis,#it-date,.pk[data-for=it-date],#it-cal,#it-photos,#it-geo-list,#it-geo-state,#it-visnote-wrap,label:has(#it-place)){display:none}
 .tk-row em.off{background:none;color:var(--muted);font-size:16px}
