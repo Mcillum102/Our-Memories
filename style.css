@@ -1481,3 +1481,103 @@ dialog.coupon-dlg::backdrop{background:rgba(10,7,14,.9);-webkit-backdrop-filter:
 #giftEdDlg .ge-state{margin:0;font-size:13px}
 #giftEdDlg .ge-actions{flex-wrap:wrap}
 @media (max-width:420px){#giftEdDlg .ge-row2{grid-template-columns:1fr}}
+
+/* ===== 旅行足迹 (trips.js) =====
+   The map is drawn in the theme's own colours: land is the canvas's text colour, the coast its outline colour, a city's light its border colour. */
+.tr-gap{margin-bottom:54px}
+.tm{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:radial-gradient(120% 100% at 50% 0,color-mix(in srgb,var(--c1) 24%,var(--bg2)),var(--bg2));-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tm canvas{position:absolute;inset:0;width:100%;height:100%;display:block;color:color-mix(in srgb,var(--ink) 17%,var(--surface));outline-color:color-mix(in srgb,var(--ink) 34%,var(--surface));border-top-color:var(--accent)}
+/* on a light theme the land is the light part, as on paper */
+html:not(.dark) .tm{background:radial-gradient(120% 100% at 50% 0,color-mix(in srgb,var(--c1) 36%,var(--bg2)),color-mix(in srgb,var(--c1) 17%,var(--bg2)))}
+html[data-theme="day"]:not(.dark) .tm{background:radial-gradient(120% 100% at 50% 0,#b4cedb,#d9e5e8)}
+html:not(.dark) .tm canvas{color:color-mix(in srgb,var(--surface) 95%,var(--ink));outline-color:color-mix(in srgb,var(--c1) 48%,var(--surface))}
+.tm-pins{position:absolute;inset:0;pointer-events:none;isolation:isolate}
+.tm-msg{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:4px;padding:20px;text-align:center;font-size:13px;color:var(--muted);pointer-events:none}
+.tm-msg[hidden]{display:none}
+.tm-msg .edit-link{pointer-events:auto}
+.tr-card{position:relative;display:block;width:100%;height:210px;margin:0 0 54px;padding:0;border:0;border-radius:20px;overflow:hidden;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;box-shadow:var(--shadow)}
+.tr-card .tm{position:absolute;inset:0;border-radius:20px}
+.tr-card.wait{cursor:default;background:linear-gradient(100deg,color-mix(in srgb,var(--ink) 7%,transparent) 30%,color-mix(in srgb,var(--ink) 13%,transparent) 50%,color-mix(in srgb,var(--ink) 7%,transparent) 70%) 0 0/300% 100%;animation:skel 1.4s ease-in-out infinite;box-shadow:none}
+.tr-cap{position:absolute;inset:auto 0 0;display:flex;align-items:flex-end;justify-content:space-between;gap:14px;padding:40px 18px 14px;background:linear-gradient(transparent,color-mix(in srgb,var(--bg) 90%,transparent) 66%)}
+.tr-cap>span{min-width:0}
+.tr-cap b{display:block;font-family:var(--serif);font-size:20px;line-height:1.35}
+.tr-cap small{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr-cap u{flex:none;text-decoration:none;font-size:14px;font-weight:600;color:var(--accent)}
+#tripDlg{width:min(720px,94vw)}
+.dlg.trip{max-height:90vh;overflow:auto;grid-template-columns:minmax(0,1fr);gap:14px}
+.trip .tm{height:clamp(210px,36vh,340px);touch-action:pan-y;cursor:grab}
+.trip .tm:active{cursor:grabbing}
+.trip.sorting .tm{display:none}
+.tr-head{display:grid;grid-template-columns:minmax(0,1fr);justify-items:start;gap:3px;padding-right:44px}
+.tr-head h3{margin:0;overflow-wrap:anywhere}
+.tr-head p{margin:0;font-size:13.5px}
+.tr-back{margin-bottom:7px}
+.tr-act{display:flex;align-items:center;flex-wrap:wrap;gap:2px 16px;margin-top:3px;font-size:13.5px}
+.tr-act label{display:flex;align-items:center;gap:7px;min-height:38px;color:var(--ink);cursor:pointer}
+.tr-act input{flex:none;width:18px;height:18px;margin:0;padding:0;accent-color:var(--accent)}
+.tr-act .edit-link{min-height:38px}
+.tr-rename{display:flex;align-items:center;gap:8px;width:100%}
+.tr-rename input{min-width:0;font-size:18px}
+.tr-body{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:14px;min-width:0}
+.tr-list{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.tr-list .tk-row img,.tr-init{width:46px;height:46px;border-radius:50%;object-fit:cover;flex:none}
+.tr-init{display:grid;place-items:center;background:var(--accent-soft);color:var(--accent);font-family:var(--serif);font-style:normal;font-weight:700;font-size:19px}
+.tr-stay .tr-list .tk-row img{border-radius:9px}
+.tr-stay .tk-dot{width:46px;height:46px;margin:0;border-radius:9px;opacity:.38} /* no photo: a tile in the colour of its section */
+.tr-stay{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;justify-items:start}
+.tr-stay>:is(.tr-list,.tr-photos,.tr-stay-h){width:100%}
+.tr-stay+.tr-stay{padding-top:14px;border-top:1px solid var(--line)}
+.tr-stay-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px}
+.tr-stay-h b{font-size:15.5px}
+.tr-stay-h span{flex:1;min-width:0;font-size:13px;color:var(--muted)}
+.tr-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px}
+.tr-photos button{aspect-ratio:1;padding:0;border:0;border-radius:9px;overflow:hidden;background:var(--line);color:var(--muted);font:inherit;font-size:12.5px;cursor:pointer}
+.tr-photos img{width:100%;height:100%;object-fit:cover;display:block}
+.tr-body>.dlg-actions{position:sticky;bottom:-20px;margin:0 -24px -20px;padding:12px 24px 18px;background:var(--surface);z-index:2}
+.tr-tip,.tr-ask{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;padding:11px 14px;border:1px solid var(--line);border-radius:14px;background:var(--glass);font-size:14px}
+.tr-tip>span:first-child{flex:1 1 11em}
+.tr-ask{display:grid;justify-items:start}
+.tr-ask p{margin:0;font-size:12.5px;line-height:1.6}
+.tr-foot{margin:0;font-size:12px;line-height:1.7}
+.tr-foot .edit-link{font-size:13px}
+.tr-sec{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start}
+.tr-pl{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tr-found{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;align-content:start;min-height:150px;max-height:44vh;overflow:auto}
+.tr-found:empty{min-height:0}
+.tr-found p{margin:6px 2px;font-size:13px}
+.geo-opt.own{border-style:dashed}
+#cityDlg .dlg{max-height:90vh;overflow:auto;grid-template-columns:minmax(0,1fr)}
+#cityDlg .dlg>p{margin:0;font-size:13px}
+/* a city on the map: its photo, its name under it */
+.tm-pin{position:absolute;left:-22px;top:-22px;width:44px;height:44px;padding:0;border:0;background:none;color:var(--ink);font:inherit;cursor:pointer;pointer-events:auto}
+.tm-pin i{position:absolute;inset:0;display:grid;place-items:center;border:3px solid var(--paper,#fff);border-radius:50%;overflow:hidden;background:var(--accent);color:var(--accent-ink);font-family:var(--serif);font-style:normal;font-weight:700;font-size:18px;box-shadow:0 3px 10px rgba(0,0,0,.38);transition:transform .2s}
+.tm-pin img{width:100%;height:100%;object-fit:cover;display:block}
+.tm-pin b{position:absolute;top:46px;left:50%;transform:translateX(-50%);max-width:112px;padding:1px 8px;border-radius:999px;background:color-mix(in srgb,var(--surface) 88%,transparent);font-size:12px;font-weight:600;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm-pin u{position:absolute;left:31px;top:-4px;min-width:21px;height:21px;padding:0 5px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:11.5px;font-weight:700;line-height:21px;text-align:center;text-decoration:none}
+.tm-pin.on{z-index:2}
+.tm-pin.on i{border-color:var(--accent);transform:scale(1.12)}
+.tm-pin.home i{border-color:var(--gold)}
+@media (hover:hover){.tm-pin:hover{z-index:3}.tm-pin:hover i{transform:scale(1.12)}}
+.tm-pin:focus-visible{outline:none}.tm-pin:focus-visible i{outline:3px solid var(--ink);outline-offset:2px}
+.tm-ctl{position:absolute;right:9px;top:9px;display:flex;gap:6px}
+.tm-ctl button[hidden]{display:none}
+.tm-ctl button{min-width:36px;height:36px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--glass);color:var(--ink);font:inherit;font-size:13px;line-height:1;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+@media (hover:none){.tm-ctl button:not(:first-child){display:none}} /* two fingers do this */
+@media (min-width:861px){
+  .tr-card{height:290px}
+  #tripDlg{width:min(1180px,94vw)}
+  .dlg.trip{height:min(800px,88vh);max-height:none;overflow:hidden;padding:22px;gap:12px 26px;grid-template-columns:minmax(0,1.6fr) minmax(330px,1fr);grid-template-rows:auto minmax(0,1fr);grid-template-areas:"map head" "map body"}
+  .trip .tm{grid-area:map;height:auto;touch-action:none}
+  .tr-head{grid-area:head}
+  .tr-body{grid-area:body;overflow:auto;overscroll-behavior:contain;padding-right:6px}
+  .trip.sorting{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "body"}
+  .trip.sorting .tr-body{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 40px}
+  .trip.sorting .tr-body>:not(.tr-sec){grid-column:1/-1}
+  .tr-body>.dlg-actions{bottom:0;margin:0;padding:12px 0 2px;align-self:end}
+}
+@media (max-width:600px) and (pointer:coarse){
+  #cityDlg .dlg{display:flex;flex-direction:column} /* tall, so what is found shows above the keyboard */
+  #cityDlg .tr-found{min-height:0;max-height:none}
+  #cityDlg .dlg>.dlg-actions{margin-top:auto}
+  :is(#cityDlg .dlg,.dlg.trip){height:calc(100dvh - env(safe-area-inset-top) - 16px - env(safe-area-inset-bottom));align-content:start} /* the same height for the list and for a city */
+}

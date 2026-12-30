@@ -2352,9 +2352,10 @@ document.addEventListener('keydown',e=>{
 function renderCorner(anim){
   const was=$('#wish-in'),typed=was?was.value:'',typing=!!was&&was===document.activeElement; /* a wish half typed when something else changes */
   const v=mount('v-corner',anim);
-  v.append(h('div',{class:'page-h'},h('h1',{},'小角落')),h('p',{class:'muted',style:'margin:6px 0 30px'},'贴小纸条、封时间胶囊、列愿望清单——不属于哪一年的那些东西。'));
+  v.append(h('div',{class:'page-h'},h('h1',{},'小角落')),h('p',{class:'muted',style:'margin:6px 0 30px'},'看看去过哪里、贴小纸条、封时间胶囊、列愿望清单——不属于哪一年的那些东西。'));
   // the Christmas coupons: every cell scratched open on the card
   const wal=gift().wallet();if(wal) v.append(wal);
+  if(window.Trips) v.append(...trips().card()); /* if its script did not arrive, the rest of the page still does */
   // notes
   const notes=[...S.notes].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
   v.append(h('div',{class:'block-h rv'},h('h2',{},'小纸条'),h('span',{class:'grow'}),h('button',{class:'btn primary',type:'button',onclick:openNote},'+ 贴一张')));
@@ -2909,6 +2910,11 @@ function gift(){return GIFT||(GIFT=window.Gift({S,h,run,toast,need,Snd,REDUCE,wh
 let MD=null;
 function media(){return MD||(MD=window.Media({S,h,$,run,toast,itemById,blobUrl,prepImage,twoStep,yearOf,kindOf,get CUR_YEAR(){return CUR_YEAR;},whoName,noteRows,grow,saveForm,copyOf,changed:rerender}));}
 
+/* ---------- 旅行足迹 (trips.js) ---------- */
+let TR=null;
+function trips(){return TR||(TR=window.Trips({S,h,run,toast,REDUCE,isGroup,parentOf,kindOf,visitsOf,daysOf,itemById,front,thumbUrl,fmtFull,dayNo,catColor,openMemory,openLB,gmKey,gmLoad,enterKey,bkClosed,
+  changed:()=>{S.rev++;if(S.view==='corner') renderCorner(false);}}));}
+
 /* ---------- routing & render ---------- */
 const VIEWS=['home','album','quiz','recap','corner'];
 function routeFromHash(){const x=location.hash.replace('#','').split('/')[0];return VIEWS.includes(x)?x:'home';}
@@ -2947,6 +2953,7 @@ function show(scroll,still){
   else if(!(keep&&DRAWN[next]===viewKey(next))) renderView(!still); /* unchanged since it was drawn: shown as it was, nothing to wait for */
   if($('#memDlg').open){$('#memDlg').close();bkClosed('memDlg');} /* off the list right away: the next line may open it again for another memory */
   if(MD) MD.closeAll();
+  if(TR) TR.close();
   if(MEM.pending&&S.view==='recap'){const id=MEM.pending;MEM.pending=null;openMemory(id);}
   if(scroll!==false) window.scrollTo({top:SC.pos[key]||0,behavior:'instant'}); /* the page jumps back to where it was, it does not glide there */
   SC.key=key;
@@ -2955,7 +2962,7 @@ let queued=false;
 function rerender(){
   S.rev++;
   if(queued) return;queued=true;
-  requestAnimationFrame(()=>{queued=false;renderHeader();renderView(false);if($('#memDlg').open) drawMem();if(MD) MD.refresh();if(STORY) STORY.refresh();});
+  requestAnimationFrame(()=>{queued=false;renderHeader();renderView(false);if($('#memDlg').open) drawMem();if(MD) MD.refresh();if(STORY) STORY.refresh();if(TR) TR.refresh();});
 }
 /* The dock's pages are tabs, as in an app. Switching does not pile up history: from 首页 one step is kept so back returns
    there, between the other tabs the step is replaced, and tapping the tab you are on scrolls back to the top.
