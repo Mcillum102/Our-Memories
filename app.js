@@ -2822,7 +2822,7 @@ async function backup(mode){ /* '': a new one; 'again': read what was missing; '
     let rows;try{rows=await S.db.all();}catch(e){console.error(e);throw new Error('记录没读全，所以没有打包。检查一下网络再试');}
     const site={...rows.settings.site};delete site.gmapsKey;delete site.tmdbKey;
     const giftRow=rows.settings.gift||{},done=giftRow.done||{},cells=Array.isArray(giftRow.cells)?giftRow.cells:[];
-    const quizlog=(rows.settings.quizlog||{}).plays||[];
+    const quizlog=(rows.settings.quizlog||{}).plays||[],places=rows.settings.places||{};
     /* every file: where it goes in the zip, and its id in storage */
     const files=[];
     rows.photos.forEach(p=>{if(p.assetId) files.push({id:p.assetId,dir:p.trashedAt?'照片/最近删除':'照片',name:(p.date||'没有日期')+'_'+p.assetId});});
@@ -2858,15 +2858,15 @@ async function backup(mode){ /* '': a new one; 'again': read what was missing; '
       let path=f.dir+'/'+f.name+ext;for(let n=2;used.has(path);n++) path=f.dir+'/'+f.name+'-'+n+ext;used.add(path);put(path,got.u8,false);});
     const lost=missing.map(f=>f.dir+'/'+f.name+'（'+(why.get(f.id)||'读不到')+'）');
     const trash=rows.photos.filter(p=>p.trashedAt).length;
-    const counts={photos:rows.photos.length-trash,trash,items:rows.items.length,quiz:rows.quiz.length,notes:rows.notes.length,wishes:rows.wishes.length,quizlog:quizlog.length,coupons:Object.values(done).filter(Boolean).length};
+    const counts={photos:rows.photos.length-trash,trash,items:rows.items.length,quiz:rows.quiz.length,notes:rows.notes.length,wishes:rows.wishes.length,quizlog:quizlog.length,coupons:Object.values(done).filter(Boolean).length,cities:Object.keys(places.cities||{}).length};
     const data={format:2,exportedAt:day.toISOString(),counts,media:{expected:files.length,included:files.length-missing.length,missing:lost},
-      site,photos:rows.photos,items:rows.items,quiz:rows.quiz,notes:rows.notes,wishes:rows.wishes,gift:giftRow,quizlog};
+      site,photos:rows.photos,items:rows.items,quiz:rows.quiz,notes:rows.notes,wishes:rows.wishes,gift:giftRow,quizlog,places};
     put('数据.json',F.strToU8(JSON.stringify(data,null,1)),true);
     put('说明.txt',F.strToU8(['我们的回忆 · 备份（'+stamp+'）',missing.length?'这个备份不完整：有 '+missing.length+' 个文件没读到，见「缺少的文件.txt」。':'','',
-      '记录：照片 '+counts.photos+' 张（另有最近删除里的 '+counts.trash+' 张）、回顾条目 '+counts.items+'、问答 '+counts.quiz+'、小纸条 '+counts.notes+'、愿望 '+counts.wishes+'、答题记录 '+counts.quizlog+'、核销过的圣诞券 '+counts.coupons+'。',
+      '记录：照片 '+counts.photos+' 张（另有最近删除里的 '+counts.trash+' 张）、回顾条目 '+counts.items+'、问答 '+counts.quiz+'、小纸条 '+counts.notes+'、愿望 '+counts.wishes+'、答题记录 '+counts.quizlog+'、核销过的圣诞券 '+counts.coupons+'、足迹里的城市 '+counts.cities+'。',
       '文件：应该有 '+files.length+' 个，这里有 '+(files.length-missing.length)+' 个。',
       '备份包含网站保存的照片版本（压缩过的，长边最多 2560 像素），不是手机相册里的原图。','',
-      '数据.json：所有记录（照片信息、回顾里的条目、问答和答题记录、小纸条、愿望清单、刮刮乐和圣诞券）。',
+      '数据.json：所有记录（照片信息、回顾里的条目、问答和答题记录、小纸条、愿望清单、刮刮乐和圣诞券、足迹里哪个地点在哪个城市）。',
       '照片/：每张照片按存的样子放着，文件名是「拍摄日期_编号」；最近删除里的在 照片/最近删除/。',
       '海报/：剧的海报。圣诞券/：核销时贴的照片和视频。','',
       'Google 的 API key 没有放进来。'].join('\n')),true);
