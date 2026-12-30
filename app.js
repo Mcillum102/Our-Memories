@@ -1271,7 +1271,7 @@ addEventListener('popstate',()=>{
 function escClose(d){if(d.dispatchEvent(new Event('cancel',{cancelable:true}))) d.close();}
 const showModal0=HTMLDialogElement.prototype.showModal;
 HTMLDialogElement.prototype.showModal=function(){showModal0.call(this);if(this.id) bkOpen(this.id,()=>escClose(this));};
-document.addEventListener('close',e=>{if(e.target instanceof HTMLDialogElement&&e.target.id) bkClosed(e.target.id);},true);
+document.addEventListener('close',e=>{if(e.target instanceof HTMLDialogElement&&e.target.id&&!e.target.open) bkClosed(e.target.id);},true); /* closed and opened again at once: the news of the closing comes late, and is about the time before */
 /* what back means when nothing is open on top: a quiz set goes back to the list, a tag back to where it came from, any other page to 首页 */
 function appBack(){
   if(BK.stack.length){history.back();return;}
@@ -1641,7 +1641,7 @@ function goMemory(id){
   if($('#lb').open) $('#lb').close();
   if(!isGroup(it)) S.recapYear=yearOf(it);else if(!inYear(it,S.recapYear)) S.recapYear=+(firstDay(it).slice(0,4)||CUR_YEAR);
   if(S.view==='recap'){renderRecap(false);openMemory(id);}
-  else{MEM.pending=id;location.hash='#recap';}
+  else{MEM.pending=id;const to=()=>{location.hash='#recap';};if(!closeThen(to)) to();} /* what was open is closed first, with its steps taken off the history */
 }
 /* which photos belong to which time; two on one day are told apart by the place */
 function visitPhotos(it){
@@ -1841,7 +1841,7 @@ async function savePicks(){
 $('#mem-close').onclick=()=>{if(MEM.back.length) memBack();else $('#memDlg').close();};
 $('#mem-x').onclick=()=>$('#memDlg').close();
 $('#memDlg').addEventListener('cancel',e=>{if(MEM.back.length){e.preventDefault();memBack();}}); /* Esc: one step back */
-$('#memDlg').addEventListener('close',()=>{MEM.back=[];bkClosed('memDlg');});
+$('#memDlg').addEventListener('close',()=>{if($('#memDlg').open) return;MEM.back=[];bkClosed('memDlg');});
 $('#mem-edit').onclick=()=>{const it=itemById(MEM.id);if(it) openItem(it);};
 $('#mem-move').onclick=()=>openMove(MEM.id);
 /* 移动 / 改日期: put an entry on another day, in another 合集 or section, in one small window; its photos come along */
@@ -2945,7 +2945,7 @@ function show(scroll,still){
   renderHeader();
   if(S.view==='quiz') drawQuiz();
   else if(!(keep&&DRAWN[next]===viewKey(next))) renderView(!still); /* unchanged since it was drawn: shown as it was, nothing to wait for */
-  if($('#memDlg').open) $('#memDlg').close();
+  if($('#memDlg').open){$('#memDlg').close();bkClosed('memDlg');} /* off the list right away: the next line may open it again for another memory */
   if(MD) MD.closeAll();
   if(MEM.pending&&S.view==='recap'){const id=MEM.pending;MEM.pending=null;openMemory(id);}
   if(scroll!==false) window.scrollTo({top:SC.pos[key]||0,behavior:'instant'}); /* the page jumps back to where it was, it does not glide there */
